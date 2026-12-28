@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from datetime import datetime, timezone
 from typing import Any
 
@@ -13,7 +12,6 @@ from database_models import (
     AppSetting,
     BackgroundJob,
     ExternalSnapshot,
-    LocalModel,
     PlatformSearchHint,
     ProviderCredential,
 )
@@ -93,7 +91,7 @@ async def set_setting(key: str, value: Any) -> None:
 async def list_provider_credentials() -> list[dict[str, Any]]:
     sf = get_async_session_factory()
     async with sf() as session:
-        result = await session.execute(select(ProviderCredential).order_by(ProviderCredential.id))
+        result = await session.execute(select(ProviderCredential).where(ProviderCredential.provider == "cloudflare"))
         rows = result.scalars().all()
         out = []
         for r in rows:
@@ -102,7 +100,6 @@ async def list_provider_credentials() -> list[dict[str, Any]]:
                     "id": r.id,
                     "provider": r.provider,
                     "has_key": bool(r.api_key_encrypted),
-                    "extra": json.loads(r.extra_json) if r.extra_json else {},
                     "is_active": r.is_active,
                 }
             )
@@ -188,38 +185,21 @@ async def set_platform_hint(platform: str, body: str) -> None:
         await session.commit()
 
 
-async def list_local_models() -> list[dict[str, Any]]:
-    sf = get_async_session_factory()
-    async with sf() as session:
-        result = await session.execute(select(LocalModel).order_by(LocalModel.id))
-        rows = result.scalars().all()
-        return [{"id": r.id, "model_id": r.model_id, "enabled": r.enabled, "is_default": r.is_default} for r in rows]
-
-
-async def seed_local_models_from_env() -> None:
-    raw = os.environ.get("LOCAL_MODELS_ALLOWLIST", "").strip()
-    if not raw:
-        return
-    ids = [x.strip() for x in raw.split(",") if x.strip()]
-    sf = get_async_session_factory()
-    async with sf() as session:
-        for mid in ids:
-            exists = await session.scalar(select(LocalModel).where(LocalModel.model_id == mid))
-            if exists is None:
-                session.add(LocalModel(model_id=mid, enabled=True, is_default=False))
-        await session.commit()
-
-
 async def seed_default_settings() -> None:
+    from services.llm_router import TEXT_MODEL, VISION_MODEL
+
+    models = {
+        "llm.default_provider": "cloudflare",
+        "llm.fallback_order": ["cloudflare"],
+        "llm.default_model": TEXT_MODEL,
+        "llm.vision_model": VISION_MODEL,
+    }
     defaults = [
-        ("llm.default_provider", "nvidia"),
-        ("llm.fallback_order", ["nvidia", "openai", "anthropic", "local"]),
-        ("llm.default_model", os.environ.get("NIM_MODEL", "z-ai/glm-5.1")),
+        *models.items(),
         ("scrape.max_pages", 3),
         ("scrape.max_listings", 50),
         ("scrape.max_age_hours", 48),
         ("search.cache_min_listings", 3),
-        ("local.base_url", os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")),
         ("news.rss_urls", []),
         ("fuel.source_urls", []),
         ("demanded.price_cap_pkr", 3_000_000),
@@ -227,10 +207,14 @@ async def seed_default_settings() -> None:
     ]
     sf = get_async_session_factory()
     async with sf() as session:
+        # Replace legacy routing on existing databases as well as fresh installs.
+        await session.execute(delete(AppSetting).where(AppSetting.key == "local.base_url"))
         for key, val in defaults:
             row = await session.get(AppSetting, key)
             if row is None:
                 session.add(AppSetting(key=key, value_json=_dump(val)))
+            elif key in models and _load(row.value_json) != val:
+                row.value_json = _dump(val)
         await session.commit()
 
 

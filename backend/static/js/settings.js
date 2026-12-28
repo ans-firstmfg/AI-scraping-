@@ -15,7 +15,7 @@
   async function saveKv(key, value) {
     const r = await fetch("/api/settings/kv", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...WheelWiseAuth.authHeaders() },
       body: JSON.stringify({ key: key, value: value }),
     });
     if (!r.ok) {
@@ -25,13 +25,16 @@
   }
 
   async function load() {
-    const r = await fetch("/api/settings");
+    const user = await WheelWiseAuth.requireAdmin();
+    if (user?.role !== "admin") return;
+    const r = await fetch("/api/settings", { headers: WheelWiseAuth.authHeaders() });
+    if (!r.ok) throw new Error("Unable to load settings.");
     const data = await r.json();
     const s = data.settings || {};
-    const prov = String(s["llm.default_provider"] ?? "local");
-    if ($("set-provider").querySelector('option[value="' + prov + '"]')) {
-      $("set-provider").value = prov;
-    }
+    $("ai-status").textContent = data.ai_configured ? "Credentials configured" :
+      "Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to backend/.env and restart the API.";
+    $("text-model").textContent = s["llm.default_model"];
+    $("vision-model").textContent = s["llm.vision_model"];
     $("set-max-pages").value = String(s["scrape.max_pages"] ?? 3);
     $("set-max-listings").value = String(s["scrape.max_listings"] ?? 25);
     $("set-max-age").value = String(s["scrape.max_age_hours"] ?? 168);
@@ -41,7 +44,6 @@
     const status = $("save-status");
     status.textContent = "Saving…";
     try {
-      await saveKv("llm.default_provider", $("set-provider").value);
       await saveKv("scrape.max_pages", parseInt($("set-max-pages").value, 10));
       await saveKv("scrape.max_listings", parseInt($("set-max-listings").value, 10));
       await saveKv("scrape.max_age_hours", parseInt($("set-max-age").value, 10));

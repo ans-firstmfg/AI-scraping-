@@ -82,6 +82,7 @@
       description: document.getElementById("field-description").value.trim(),
       price: parseInt(document.getElementById("field-price").value, 10) || null,
       city: document.getElementById("field-city").value.trim() || null,
+      contact_phone: document.getElementById("field-phone").value.trim() || null,
       model_year: parseInt(document.getElementById("field-year").value, 10) || null,
       transmission: document.getElementById("field-transmission").value.trim() || null,
       mileage: parseInt(document.getElementById("field-mileage").value, 10) || null,
@@ -102,6 +103,7 @@
     document.getElementById("field-description").value = parsed.description;
     if (item.price != null) document.getElementById("field-price").value = item.price;
     if (item.city) document.getElementById("field-city").value = item.city;
+    document.getElementById("field-phone").value = item.contact_phone || "";
     if (item.model_year) document.getElementById("field-year").value = item.model_year;
     if (item.transmission) document.getElementById("field-transmission").value = item.transmission;
     if (item.mileage != null) document.getElementById("field-mileage").value = item.mileage;
@@ -232,6 +234,7 @@
           title: raw.title,
           price: raw.price,
           city: raw.city,
+          contact_phone: raw.contact_phone,
           model_year: raw.model_year,
           transmission: raw.transmission,
           mileage: raw.mileage,
@@ -281,6 +284,12 @@
       return;
     }
 
+    if (new URLSearchParams(location.search).has("manual")) {
+      if (!WheelWiseAuth.requireAuth("/post-ad?manual=1")) return;
+      document.getElementById("ai-banner")?.classList.add("hidden");
+      document.getElementById("page-sub").textContent = "Enter your car details and review them before publishing.";
+      return;
+    }
     if (!hasDraft()) {
       window.location.replace("/sell");
       return;

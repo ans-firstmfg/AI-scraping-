@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import html
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from routes.auth.deps import get_current_admin
 from services import listings_repo
 from services.feedback_repo import add_feedback
 from services.search_sessions_repo import intent_hash_from_query
@@ -34,12 +35,10 @@ async def post_feedback(listing_id: int, body: FeedbackBody):
         query_snapshot=body.query[:4000],
         relevant=body.relevant,
     )
-    if not body.relevant:
-        await listings_repo.set_listing_hidden(listing_id, hidden=True)
     return {"ok": True}
 
 
-@router.post("/{listing_id}/spam")
+@router.post("/{listing_id}/spam", dependencies=[Depends(get_current_admin)])
 async def post_spam(listing_id: int, body: SpamBody):
     await listings_repo.set_listing_spam(listing_id, is_spam=body.is_spam, reason=body.reason)
     return {"ok": True}
@@ -75,13 +74,19 @@ async def listing_html(listing_id: int):
         )
     else:
         img_tag = f'<img src="{html.escape(_ph, quote=True)}" alt=""/>'
+    buy_link = ""
+    if row["source"] == "wheelwise" and row.get("contact_phone"):
+        phone = html.escape(row["contact_phone"])
+        buy_link = f'<a class="buy" href="tel:{phone}">Call seller {phone}</a>'
+    elif row["source"] != "wheelwise":
+        buy_link = f'<a class="buy" href="{url}" target="_blank" rel="noopener noreferrer">View original listing</a>'
     body_html = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>{title}</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem}} img{{max-width:100%;border-radius:8px}} .buy{{display:inline-block;margin:1rem 0;padding:0.6rem 1.2rem;background:#f59e0b;color:#1c1917;font-weight:600;border-radius:8px;text-decoration:none}}</style></head><body>
 <p><a href="/">← WheelWise PK</a></p>
 <h1>{title}</h1>
 {img_tag}
-<p><strong>{ps}</strong></p>
-<p><a class="buy" href="{url}" target="_blank" rel="noopener noreferrer">Buy</a></p>
+<p><strong>{ps}</strong> · {html.escape(safe.get("city") or "")}</p>
+<p>{buy_link}</p>
 <h2>Insights</h2>
 <p><strong>Market:</strong> {mp or '—'}</p>
 <p><strong>Fuel:</strong> {fuel or '—'}</p>

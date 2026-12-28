@@ -38,7 +38,7 @@ def hash_password(plain: str) -> str:
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
+    return len(plain.encode("utf-8")) <= 72 and bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
 
 
 def create_access_token(user_id: int, email: str, role: str, account_type: str) -> str:
@@ -79,6 +79,8 @@ def validate_username(username: str) -> str | None:
 
 
 def validate_password(password: str) -> str | None:
+    if len(password.encode("utf-8")) > 72:
+        return "Password must fit within 72 UTF-8 bytes."
     if len(password) < 8:
         return "Password must be at least 8 characters."
     return None

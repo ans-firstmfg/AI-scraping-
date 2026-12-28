@@ -7,12 +7,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from pydantic import BaseModel, Field
 
-from database_models import User
+from database_models import ACCOUNT_TYPE_SELLER, ACCOUNT_TYPE_SHOWROOM, User
 from routes.auth.deps import get_current_user
 from services import user_ads_repo
-from services.image_service import ImageService
-
-_image_service = ImageService(upload_dir="static/uploads/cars", max_size_mb=10)
+from routes.sell_api import image_service
 
 router = APIRouter(prefix="/api/user-ads", tags=["user-ads"])
 
@@ -26,6 +24,7 @@ class UserAdBody(BaseModel):
     mileage: int | None = Field(None, ge=0)
     description: str = Field("", max_length=8000)
     image_url: str | None = Field(None, max_length=2048)
+    contact_phone: str | None = Field(None, max_length=32, pattern=r"^\+?[0-9 ()-]{7,31}$")
     make: str | None = Field(None, max_length=128)
     model: str | None = Field(None, max_length=128)
     variant: str | None = Field(None, max_length=128)
@@ -44,6 +43,7 @@ class UserAdUpdateBody(BaseModel):
     mileage: int | None = Field(None, ge=0)
     description: str | None = Field(None, max_length=8000)
     image_url: str | None = Field(None, max_length=2048)
+    contact_phone: str | None = Field(None, max_length=32, pattern=r"^\+?[0-9 ()-]{7,31}$")
 
 
 def _body_to_listing_data(body: UserAdBody) -> dict[str, Any]:
@@ -76,6 +76,7 @@ def _body_to_listing_data(body: UserAdBody) -> dict[str, Any]:
         "mileage": body.mileage,
         "description": description,
         "image_url": body.image_url,
+        "contact_phone": body.contact_phone,
     }
 
 
@@ -85,16 +86,9 @@ async def upload_image(
     user: User = Depends(get_current_user),
 ):
     """Upload a single car image and return its URL."""
-    allowed = {".jpg", ".jpeg", ".png", ".webp"}
-    import os
-    ext = os.path.splitext(file.filename or "")[1].lower()
-    if ext not in allowed:
-        raise HTTPException(status_code=400, detail=f"Allowed formats: {', '.join(allowed)}")
-    try:
-        _, url_path = _image_service.save_image(file)
-        return {"url": url_path}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    image_service.process_image_for_analysis(file)
+    _, url_path = image_service.save_image(file)
+    return {"url": url_path}
 
 
 @router.get("")
@@ -105,6 +99,8 @@ async def list_my_ads(user: User = Depends(get_current_user)):
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_ad(body: UserAdBody, user: User = Depends(get_current_user)):
+    if not {ACCOUNT_TYPE_SELLER, ACCOUNT_TYPE_SHOWROOM}.intersection(user.account_type.split(",")):
+        raise HTTPException(403, detail="A seller or showroom account is required.")
     item = await user_ads_repo.create_user_ad(user, _body_to_listing_data(body))
     return {"item": item}
 
@@ -126,6 +122,10 @@ async def update_ad(
     data = body.model_dump(exclude_unset=True)
     if not data:
         raise HTTPException(status_code=400, detail="No fields to update")
+    if data.get("description", "") is None:
+        data["description"] = ""
+    if "title" in data and not data["title"]:
+        raise HTTPException(422, detail="Title is required.")
     item = await user_ads_repo.update_user_ad(user.id, ad_id, data)
     if item is None:
         raise HTTPException(status_code=404, detail="Ad not found")

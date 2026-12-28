@@ -45,7 +45,6 @@ scheduler = AsyncIOScheduler()
 async def lifespan(app: FastAPI):
     await connect_db()
     await settings_repo.seed_default_settings()
-    await settings_repo.seed_local_models_from_env()
     factory = get_async_session_factory()
     async with factory() as session:
         await auth_service.promote_admin_by_email(session)

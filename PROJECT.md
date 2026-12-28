@@ -23,22 +23,22 @@ This problem was experienced firsthand — running a car business for 5 years an
 | Layer | Technology |
 |---|---|
 | Backend | FastAPI (Python) |
-| Scrapers | Playwright (headless Chromium) + BeautifulSoup |
+| Scrapers | PakWheels via Requests, OLX via Playwright, both parsed with BeautifulSoup |
 | Database | SQLite (`wheelwise.db`) |
 | Scheduler | APScheduler (background scrape + RSS jobs) |
-| AI / LLM | Ollama (local), NVIDIA NIM client, vision analysis |
-| Frontend | Vanilla HTML/CSS/JS (multi-page) |
+| AI / LLM | Cloudflare Workers AI, Llama 3.3 for text and Gemma 4 for photos |
+| Frontend | FastAPI HTML pages and a React/Vite app |
 | Infra | Docker + docker-compose |
 
 ---
 
 ## Key Features
 
-- **Live scraping** — OLX and PakWheels scraped with Playwright because both are client-side React apps (no public API)
+- **Live scraping** — PakWheels and OLX listings streamed to the browser with marketplace-specific error messages
 - **Listings API** — normalized, deduplicated car listings with search and filters
 - **Rent module** — rent car listings with a dedicated dashboard (`rent.html`, `rent-dashboard.html`)
 - **Sell / Post-Ad** — users can post their own car ads with image uploads
-- **AI Search** — LLM-powered search via Ollama and NVIDIA NIM
+- **AI Search** — Cloudflare Workers AI translates searches into marketplace URLs
 - **Vision Analysis** — car image analysis using AI
 - **Spam Detection** — AI-based spam filtering on listings
 - **Auth** — user registration, login, settings
@@ -46,6 +46,14 @@ This problem was experienced firsthand — running a car business for 5 years an
 - **News & Fuel Prices** — RSS polling for automotive news and fuel price updates
 
 ---
+
+## Cloudflare Workers AI
+
+Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `backend/.env` and restart FastAPI. Use a Workers AI token scoped to your account. The Settings page shows whether credentials are configured.
+
+- `@cf/meta/llama-3.3-70b-instruct-fp8-fast` handles search links, listing chat, rental filters, descriptions and demand insights. Optional spam scoring and listing enrichment use the same model.
+- `@cf/google/gemma-4-26b-a4b-it` analyzes vehicle photos for seller, showroom and rental forms.
+- Manual ads, saved listing filters, rental bookings and price statistics work without AI credentials.
 
 ## Project Structure
 

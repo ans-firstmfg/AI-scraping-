@@ -70,6 +70,7 @@
     const payload = { messages: [...chatThread, pending] };
     const pu = $("platform-url").value.trim();
     if (pu) payload.search_url = pu;
+    if ($("olx-url").value.trim()) payload.olx_search_url = $("olx-url").value.trim();
 
     btn.disabled = true;
     btn.classList.add("opacity-60");
@@ -367,6 +368,7 @@
     const o = car.search_origin;
     if (o === "ai") return "AI search";
     if (o === "url") return "URL";
+    if (o === "user") return "WheelWise";
     return "Legacy";
   }
 
@@ -402,7 +404,7 @@
       .filter((x) => x != null && x !== "")
       .join(" ")
       .toLowerCase();
-    return hay.includes(q);
+    return q.split(/\s+/).every((term) => hay.includes(term));
   }
 
   function updateListingSearchVisibility() {
@@ -462,11 +464,11 @@
     const grid = $("grid");
     const empty = $("empty");
 
-    if (allItems.length === 0) {
+    if (filtered.length === 0) {
       grid.innerHTML = "";
       hidePaginationBar();
       empty.classList.remove("hidden");
-      empty.innerHTML =
+      empty.innerHTML = allItems.length ? "No saved listings match your filters." :
         lastMeta.total_in_db > 0 && lastMeta.filtered_by_search_url ? filterMismatchHtml() : defaultEmptyHtml();
       return;
     }
@@ -629,12 +631,23 @@
       } catch {
         throw new Error(planText || planRes.statusText);
       }
+      if (planRes.status === 503) {
+        $("platform-url").value = "";
+        $("olx-url").value = "";
+        localStorage.removeItem(LS_PLATFORM_URL);
+        localStorage.removeItem(LS_OLX_URL);
+        $("search").value = query;
+        await loadCached();
+        showHints(["Live search unavailable. Showing matching saved listings."]);
+        return;
+      }
       if (!planRes.ok) {
         let detail = plan.detail;
         if (typeof detail !== "string") detail = JSON.stringify(detail);
         throw new Error(detail || planText || "Search planning failed");
       }
 
+      $("search").value = "";
       $("platform-url").value = plan.suggested_url || "";
       $("olx-url").value = plan.olx_url || "";
       localStorage.setItem(LS_PLATFORM_URL, $("platform-url").value.trim());
@@ -703,7 +716,6 @@
       } finally {
         if (!hasStaleCache) setScraping(false);
       }
-      if (hasStaleCache) showHints([]);  // clear "refreshing" hint when done
 
     } catch (e) {
       showToastError(String(e.message || e));
@@ -954,15 +966,6 @@
   if (currentResultsTab === "news") {
     loadNewsTab();
   } else {
-    // Only load cached listings if this user has a saved search URL.
-    // New visitors (no localStorage URL) see the empty state with the search prompt.
-    const hasSavedUrl = !!(
-      localStorage.getItem(LS_PLATFORM_URL) || localStorage.getItem(LS_OLX_URL)
-    );
-    if (hasSavedUrl) {
-      loadCached().catch((e) => showToastError(String(e.message || e)));
-    } else {
-      showHomeEmptyState();
-    }
+    loadCached().catch((e) => showToastError(String(e.message || e)));
   }
 })();

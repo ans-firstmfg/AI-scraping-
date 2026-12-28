@@ -48,7 +48,7 @@ def parse_relative_posted_time(text: str, *, now: datetime | None = None) -> dat
 
     if not raw:
         return None
-    if "just now" in low or "a few seconds" in low:
+    if "just now" in low or "a few seconds" in low or re.search(r"less than a\s+minute", low):
         return now
     if re.search(r"\bseconds?\s*ago\b", low):
         return now

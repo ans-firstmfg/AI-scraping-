@@ -28,6 +28,7 @@ async def suggest_price(session: AsyncSession, city: str, car_type: str) -> dict
     result = await session.execute(q)
     prices = [r[0] for r in result.all() if r[0] is not None]
 
+    city_match = bool(prices)
     if not prices:
         q2 = select(RentalListing.price_per_day).where(
             RentalListing.is_active == True,  # noqa: E712
@@ -47,7 +48,7 @@ async def suggest_price(session: AsyncSession, city: str, car_type: str) -> dict
         "min": prices[0],
         "max": prices[-1],
         "sample_size": len(prices),
-        "city_match": True,
+        "city_match": city_match,
     }
 
 
@@ -96,25 +97,21 @@ async def parse_nl_search(query: str) -> dict:
         "max_price is PKR per day.\n"
         "Return null for any field not mentioned."
     )
-    try:
-        text, _, _ = await chat_completion(
-            [{"role": "system", "content": sys_prompt}, {"role": "user", "content": query}],
-            temperature=0.1,
-        )
-        m = re.search(r"\{[^{}]+\}", text, re.S)
-        if m:
-            data = json.loads(m.group(0))
-            return {
-                "city": data.get("city") or None,
-                "car_type": data.get("car_type") or None,
-                "max_price": int(data["max_price"]) if data.get("max_price") else None,
-                "driver_included": data.get("driver_included"),
-                "original_query": query,
-            }
-    except Exception as e:
-        _log.warning("NL search parse failed: %s", e)
-
-    return {"city": None, "car_type": None, "max_price": None, "driver_included": None, "original_query": query}
+    text, _, _ = await chat_completion(
+        [{"role": "system", "content": sys_prompt}, {"role": "user", "content": query}],
+        temperature=0.1,
+    )
+    match = re.search(r"\{[^{}]+\}", text, re.S)
+    if not match:
+        raise ValueError("Missing rental filters.")
+    data = json.loads(match.group(0))
+    return {
+        "city": data.get("city") or None,
+        "car_type": data.get("car_type") or None,
+        "max_price": int(data["max_price"]) if data.get("max_price") is not None else None,
+        "driver_included": data.get("driver_included"),
+        "original_query": query,
+    }
 
 
 # ── Fraud / Spam Detection ───────────────────────────────────────────────────

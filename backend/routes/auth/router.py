@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database_models import ACCOUNT_TYPE_RENTAL, ACCOUNT_TYPE_SELLER, User
+from database_models import ACCOUNT_TYPE_BUYER, ACCOUNT_TYPE_RENTAL, ACCOUNT_TYPE_SELLER, ACCOUNT_TYPE_SHOWROOM, User
 from routes.auth.deps import get_current_user, get_db_session
 from services import auth_service
 
@@ -20,7 +20,7 @@ class RegisterBody(BaseModel):
     full_name: str | None = Field(default=None, max_length=256)
     account_type: str = Field(
         default=ACCOUNT_TYPE_SELLER,
-        description="seller | rental_partner",
+        description="buyer | seller | rental_partner | showroom (comma-separated for multiple roles)",
     )
 
 
@@ -77,7 +77,9 @@ async def me(user: User = Depends(get_current_user)):
 async def account_types():
     return {
         "signup": [
+            {"id": ACCOUNT_TYPE_BUYER, "label": "Buy a car"},
             {"id": ACCOUNT_TYPE_SELLER, "label": "Sell your car"},
             {"id": ACCOUNT_TYPE_RENTAL, "label": "Rent your car (rental partner)"},
+            {"id": ACCOUNT_TYPE_SHOWROOM, "label": "Manage a showroom"},
         ],
     }

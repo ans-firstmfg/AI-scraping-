@@ -1,4 +1,4 @@
-"""Turn natural language into a PakWheels search URL (multi-provider LLM)."""
+"""Turn natural language into a PakWheels search URL with Workers AI."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from services.feedback_repo import feedback_digest_for_query
-from services.listings_repo import norm_search_url
+from services.listings_repo import is_marketplace_url, norm_search_url
 from services.llm_router import chat_completion
 
 _DOCS_DIR = Path(__file__).resolve().parents[2] / "docs"
@@ -81,8 +81,7 @@ def extract_pakwheels_search_url(text: str) -> str | None:
     cleaned = _strip_from_response(text)
     for m in _URL_RE.finditer(cleaned):
         u = m.group(0).rstrip(".,);")
-        low = u.lower()
-        if "pakwheels.com" in low and "/used-cars" in low:
+        if is_marketplace_url(u, "pakwheels"):
             return u
     m = _PATH_RE.search(cleaned)
     if m:
@@ -130,8 +129,7 @@ async def suggest_pakwheels_search_url(
         )
 
     normalized = norm_search_url(raw_url)
-    low = normalized.lower()
-    if "pakwheels.com" not in low or "/used-cars" not in low:
+    if not is_marketplace_url(normalized, "pakwheels"):
         raise ValueError("Parsed URL does not look like a PakWheels used-cars URL")
 
     tag = f"{model_used}@{provider}"

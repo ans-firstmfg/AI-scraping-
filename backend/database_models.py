@@ -59,6 +59,7 @@ class PakwheelsListing(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     posted_time: Mapped[str | None] = mapped_column(String(80), nullable=True)
     source: Mapped[str] = mapped_column(String(32), default="pakwheels")
+    contact_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     source_search_url: Mapped[str] = mapped_column(String(2048), default="", index=True)
     search_origin: Mapped[str | None] = mapped_column(String(16), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -134,9 +135,9 @@ class ProviderCredential(Base):
     __tablename__ = "provider_credentials"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    provider: Mapped[str] = mapped_column(String(32), index=True)  # nvidia | openai | anthropic | local
+    provider: Mapped[str] = mapped_column(String(32), index=True)
     api_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
-    extra_json: Mapped[str | None] = mapped_column(Text, nullable=True)  # base_url overrides
+    extra_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -147,17 +148,6 @@ class PlatformSearchHint(Base):
 
     platform: Mapped[str] = mapped_column(String(32), primary_key=True)  # pakwheels | olx
     body: Mapped[str] = mapped_column(Text, default="")
-
-
-class LocalModel(Base):
-    """Downloaded / local models (seeded from env, defaults in DB)."""
-
-    __tablename__ = "local_models"
-
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    model_id: Mapped[str] = mapped_column(String(256), unique=True)
-    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class FeedbackEvent(Base):

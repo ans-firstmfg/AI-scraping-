@@ -279,7 +279,9 @@ def _fetch_page_html(browser: Browser, page_url: str) -> str:
     render_ms = _render_wait_ms()
     page = browser.new_page(user_agent=_UA)
     try:
-        page.goto(page_url, wait_until="domcontentloaded", timeout=_PAGE_TIMEOUT_MS)
+        response = page.goto(page_url, wait_until="domcontentloaded", timeout=_PAGE_TIMEOUT_MS)
+        if response and not response.ok:
+            raise RuntimeError(f"OLX returned HTTP {response.status}. Try again later.")
         try:
             page.wait_for_selector("article, a[href*='/item/']", timeout=min(25_000, _PAGE_TIMEOUT_MS))
         except Exception:
@@ -348,7 +350,7 @@ def scrape_olx(
                     html = _fetch_page_html(browser, page_url)
                 except Exception as exc:
                     logger.error("OLX page %s load failed: %s", page_num, exc)
-                    break
+                    raise
 
                 soup = BeautifulSoup(html, "html.parser")
                 articles = soup.find_all("article")

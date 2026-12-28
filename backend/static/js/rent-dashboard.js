@@ -371,6 +371,7 @@
         if (!r.ok) throw new Error(data.detail || "Scan failed");
 
         const v = data.vehicle || data;
+        if (data._processing_info?.saved_images?.[0]?.[1]) getField("image-url").value = data._processing_info.saved_images[0][1];
         if (v.make)       { getField("make").value  = v.make; }
         if (v.model)      { getField("model").value = v.model; }
         if (v.model_year) { getField("year").value  = v.model_year; }

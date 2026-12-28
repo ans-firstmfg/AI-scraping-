@@ -1,4 +1,4 @@
-"""Turn natural language into an OLX Pakistan cars search URL (multi-provider LLM)."""
+"""Turn natural language into an OLX Pakistan cars search URL with Workers AI."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from services.feedback_repo import feedback_digest_for_query
-from services.listings_repo import norm_search_url
+from services.listings_repo import is_marketplace_url, norm_search_url
 from services.llm_router import chat_completion
 
 _DOCS_DIR = Path(__file__).resolve().parents[2] / "docs"
@@ -55,7 +55,7 @@ def build_olx_expert_system_prompt() -> str:
 1. **Construct:** Follow **olx_patterns.md** only. Use the **exact** city tokens from the location table (e.g. `gujranwala_g4060662`) — never invent `_g2003…` regional ids or plain `/gujranwala/` paths.
 2. **Price:** Use `?filter=price_between_[min]_to_[max]` (comma-separated with `%2C` for multiple filters). Never use bare `?price=`.
 3. **Sort:** Default to `&sort=desc` for newest listings unless the user asks for a documented price sort.
-3. **Output:** Respond with **exactly one line**: the full `https://www.olx.com.pk/...` URL as plain text — no markdown code fences, no quotes, no commentary.
+4. **Output:** Respond with **exactly one line**: the full `https://www.olx.com.pk/...` URL as plain text — no markdown code fences, no quotes, no commentary.
 
 Constraint: **Single URL only.** Must be **olx.com.pk** and include **`cars_c84`** (car category)."""
 
@@ -75,8 +75,7 @@ def extract_olx_search_url(text: str) -> str | None:
     cleaned = _strip_from_response(text)
     for m in _URL_RE.finditer(cleaned):
         u = m.group(0).rstrip(".,);")
-        low = u.lower()
-        if "olx.com.pk" in low and ("cars_c84" in low or "_c84" in low):
+        if is_marketplace_url(u, "olx"):
             return u
     return None
 
@@ -117,8 +116,7 @@ async def suggest_olx_search_url(
         )
 
     normalized = norm_search_url(raw_url)
-    low = normalized.lower()
-    if "olx.com.pk" not in low:
+    if not is_marketplace_url(normalized, "olx"):
         raise ValueError("Parsed URL does not look like OLX Pakistan")
 
     return normalized, content, f"{model_used}@{provider}"

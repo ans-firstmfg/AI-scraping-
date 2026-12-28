@@ -5,12 +5,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import traceback
 from datetime import datetime, timezone
 from queue import SimpleQueue
 from typing import Literal
 
-import httpx
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, field_validator
 
@@ -20,15 +18,16 @@ from services.listings_repo import (
     fetch_all_listings,
     get_sync_meta,
     listing_dict_json_safe,
+    is_marketplace_url,
     norm_search_url,
     set_listing_spam,
     set_sync_error,
     set_sync_success,
     upsert_one_listing,
 )
-from services.ollama_chat import build_listings_snapshot, chat_with_listings_context
-from services.ollama_olx import suggest_olx_search_url
-from services.ollama_pakwheels import suggest_pakwheels_search_url
+from services.marketplace_chat import build_listings_snapshot, chat_with_listings_context
+from services.marketplace_olx import suggest_olx_search_url
+from services.marketplace_pakwheels import suggest_pakwheels_search_url
 from services.scrape_olx import scrape_olx
 from services.scrape_pakwheels import resolve_max_pages, scrape_pakwheels
 from services.search_sessions_repo import get_open_ai_session
@@ -41,7 +40,7 @@ _lock = asyncio.Lock()
 
 
 def _chat_max_items() -> int:
-    raw = os.environ.get("OLLAMA_CHAT_MAX_LISTINGS", "100").strip()
+    raw = os.environ.get("AI_CHAT_MAX_LISTINGS", "100").strip()
     try:
         return max(1, min(int(raw), 500))
     except ValueError:
@@ -49,7 +48,7 @@ def _chat_max_items() -> int:
 
 
 def _chat_max_chars() -> int:
-    raw = os.environ.get("OLLAMA_CHAT_MAX_CHARS", "28000").strip()
+    raw = os.environ.get("AI_CHAT_MAX_CHARS", "28000").strip()
     try:
         return max(4000, min(int(raw), 120000))
     except ValueError:
@@ -114,7 +113,7 @@ class ChatMessage(BaseModel):
 
 
 class ChatBody(BaseModel):
-    """Chat with Ollama using listing data from SQLite as context."""
+    """Chat with Cloudflare Workers AI using listing data from SQLite as context."""
 
     messages: list[ChatMessage] = Field(
         ...,
@@ -122,12 +121,13 @@ class ChatBody(BaseModel):
         max_length=48,
         description="Conversation turns (user/assistant). Last message must be from the user.",
     )
+    olx_search_url: str | None = Field(None, max_length=2048)
     search_url: str | None = Field(
         None,
         max_length=2048,
         description="Same as dashboard PakWheels URL: restrict listing snapshot to this search, or omit for all rows.",
     )
-    model: str | None = Field(None, max_length=128, description="Override chat model (OLLAMA_CHAT_MODEL / OLLAMA_MODEL).")
+    model: str | None = Field(None, max_length=128, description="Optional configured Cloudflare text model.")
 
     @field_validator("messages")
     @classmethod
@@ -138,7 +138,7 @@ class ChatBody(BaseModel):
 
 
 class SuggestUrlBody(BaseModel):
-    """Natural-language intent → PakWheels search URL via local Ollama."""
+    """Natural-language intent → PakWheels search URL via Cloudflare Workers AI."""
 
     query: str = Field(
         ...,
@@ -154,13 +154,13 @@ class SuggestUrlBody(BaseModel):
     model: str | None = Field(
         None,
         max_length=128,
-        description="Override OLLAMA_MODEL for this request only.",
+        description="Optional configured Cloudflare text model.",
     )
 
 
 @router.post("/suggest-url")
 async def suggest_pakwheels_url_endpoint(body: SuggestUrlBody):
-    """Ask Ollama to produce PakWheels + OLX Pakistan cars search URLs from plain-language intent."""
+    """Ask Cloudflare Workers AI to produce PakWheels + OLX Pakistan cars search URLs from plain-language intent."""
     try:
         url_pw, raw_pw, model_pw = await suggest_pakwheels_search_url(
             user_query=body.query,
@@ -172,26 +172,6 @@ async def suggest_pakwheels_url_endpoint(body: SuggestUrlBody):
             ai_prompt=body.ai_prompt,
             model_override=body.model,
         )
-    except httpx.ConnectError as e:
-        raise HTTPException(
-            status_code=503,
-            detail="Cannot reach LLM provider. Configure API keys under Settings or check network.",
-        ) from e
-    except httpx.TimeoutException as e:
-        raise HTTPException(
-            status_code=504,
-            detail="LLM request timed out.",
-        ) from e
-    except httpx.HTTPStatusError as e:
-        body_txt = ""
-        try:
-            body_txt = e.response.text[:800]
-        except Exception:
-            body_txt = ""
-        raise HTTPException(
-            status_code=502,
-            detail=f"LLM HTTP {e.response.status_code}. {body_txt}".strip(),
-        ) from e
     except RuntimeError as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
     except ValueError as e:
@@ -209,16 +189,17 @@ async def suggest_pakwheels_url_endpoint(body: SuggestUrlBody):
 
 @router.post("/chat")
 async def chat_with_database(body: ChatBody):
-    """Ollama chat grounded on car listings in SQLite (optional filter by ``search_url``)."""
+    """Cloudflare Workers AI chat grounded on car listings in SQLite (optional filter by ``search_url``)."""
     norm = norm_search_url(body.search_url) if body.search_url and body.search_url.strip() else None
-    filter_key = norm if norm else None
-    items = await fetch_all_listings(search_url=filter_key)
+    urls = [u for u in (norm, norm_search_url(body.olx_search_url)) if u]
+    filter_key = ", ".join(urls) or None
+    items = await fetch_all_listings(search_urls=urls)
     total = await count_listings()
 
     max_items = _chat_max_items()
     max_chars = _chat_max_chars()
     try:
-        max_desc_len = max(40, min(int(os.environ.get("OLLAMA_CHAT_DESC_CHARS", "280").strip()), 2000))
+        max_desc_len = max(40, min(int(os.environ.get("AI_CHAT_DESC_CHARS", "280").strip()), 2000))
     except ValueError:
         max_desc_len = 280
     snapshot = build_listings_snapshot(
@@ -231,34 +212,14 @@ async def chat_with_database(body: ChatBody):
         max_desc_len=max_desc_len,
     )
 
-    ollama_msgs = [{"role": m.role, "content": m.content} for m in body.messages]
+    marketplace_msgs = [{"role": m.role, "content": m.content} for m in body.messages]
 
     try:
         reply, model_used = await chat_with_listings_context(
-            messages=ollama_msgs,
+            messages=marketplace_msgs,
             listings_snapshot=snapshot,
             model_override=body.model,
         )
-    except httpx.ConnectError as e:
-        raise HTTPException(
-            status_code=503,
-            detail="Cannot reach LLM provider. Check API keys in Settings or network.",
-        ) from e
-    except httpx.TimeoutException as e:
-        raise HTTPException(
-            status_code=504,
-            detail="LLM request timed out. Try a smaller snapshot (OLLAMA_CHAT_MAX_LISTINGS).",
-        ) from e
-    except httpx.HTTPStatusError as e:
-        body_txt = ""
-        try:
-            body_txt = e.response.text[:800]
-        except Exception:
-            body_txt = ""
-        raise HTTPException(
-            status_code=502,
-            detail=f"LLM HTTP {e.response.status_code}. {body_txt}".strip(),
-        ) from e
     except RuntimeError as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
     except ValueError as e:
@@ -377,13 +338,13 @@ async def get_listings(
 
 
 async def _resolve_stream_cap(cfg: dict) -> int:
+    dbv = await settings_repo.get_setting("scrape.max_listings", 50)
     raw = cfg.get("max_listings")
     if raw is not None:
         try:
-            return max(1, min(int(raw), 500))
+            return max(1, min(int(raw), int(dbv), 500))
         except (TypeError, ValueError):
             pass
-    dbv = await settings_repo.get_setting("scrape.max_listings", 50)
     try:
         return max(1, min(int(dbv), 500))
     except (TypeError, ValueError):
@@ -404,8 +365,7 @@ async def scrape_stream_ws(websocket: WebSocket):
         await websocket.send_json({"type": "error", "message": "url is required"})
         await websocket.close(code=4400)
         return
-    low = url.lower()
-    if "pakwheels.com" not in low or "/used-cars" not in low:
+    if not is_marketplace_url(url, "pakwheels"):
         await websocket.send_json(
             {"type": "error", "message": "Primary URL must be a supported used-cars search link."},
         )
@@ -414,8 +374,7 @@ async def scrape_stream_ws(websocket: WebSocket):
 
     olx_u = norm_search_url((cfg.get("olx_url") or "").strip())
     if olx_u:
-        ox_low = olx_u.lower()
-        if "olx.com.pk" not in ox_low:
+        if not is_marketplace_url(olx_u, "olx"):
             await websocket.send_json(
                 {"type": "error", "message": "Secondary URL must be a supported cars search link."},
             )
@@ -459,32 +418,30 @@ async def scrape_stream_ws(websocket: WebSocket):
 
     async with _lock:
         q: SimpleQueue = SimpleQueue()
-        err: list[BaseException | None] = [None]
+        errors: list[str] = []
 
         def worker() -> None:
             try:
-
-                def cb(clean: dict) -> None:
-                    q.put(clean)
-
-                scrape_pakwheels(
-                    url,
-                    max_age_hours=max_age_req,
-                    max_pages=eff_pages,
-                    max_listings=cap_pw,
-                    on_listing=cb,
-                )
-
-                if olx_u and cap_ox > 0:
-                    scrape_olx(
-                        olx_u,
-                        max_pages=olx_pages,
-                        max_listings=cap_ox,
-                        max_age_hours=max_age_req,
-                        on_listing=cb,
+                try:
+                    scrape_pakwheels(
+                        url, max_age_hours=max_age_req, max_pages=eff_pages,
+                        max_listings=cap_pw, on_listing=q.put,
                     )
-            except BaseException as exc:
-                err[0] = exc
+                except Exception:
+                    _log.exception("PakWheels scrape failed")
+                    errors.append("PakWheels is temporarily unavailable.")
+                if olx_u and cap_ox > 0:
+                    try:
+                        scrape_olx(
+                            olx_u, max_pages=olx_pages, max_listings=cap_ox,
+                            max_age_hours=max_age_req, on_listing=q.put,
+                        )
+                    except Exception as exc:
+                        _log.exception("OLX scrape failed")
+                        if str(exc).startswith("OLX returned HTTP"):
+                            errors.append(str(exc))
+                        else:
+                            errors.append("OLX is temporarily unavailable.")
             finally:
                 q.put(None)
 
@@ -529,7 +486,7 @@ async def scrape_stream_ws(websocket: WebSocket):
 
                     rid = int(row_dict["id"])
 
-                    async def _spam_row() -> None:
+                    async def _spam_row(rid: int, row_dict: dict) -> None:
                         _, sp, rs = await score_listing(
                             str(row_dict.get("title") or ""),
                             row_dict.get("price"),
@@ -537,7 +494,7 @@ async def scrape_stream_ws(websocket: WebSocket):
                         )
                         await set_listing_spam(rid, is_spam=sp, reason=rs)
 
-                    asyncio.create_task(_spam_row())
+                    asyncio.create_task(_spam_row(rid, row_dict))
 
                 if clean.get("source") == "olx":
                     olx_saved += 1
@@ -560,16 +517,14 @@ async def scrape_stream_ws(websocket: WebSocket):
         finally:
             await scrape_task
 
-        exc = err[0]
-        if exc is not None:
-            detail = traceback.format_exc()
-            await set_sync_error(f"{type(exc).__name__}: {exc}\n{detail}")
-            await websocket.send_json({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
-            await websocket.close(code=4500)
-            return
-
-        now = datetime.now(timezone.utc)
-        await set_sync_success(now)
+        if errors:
+            await set_sync_error(" ".join(errors))
+            if not idx:
+                await websocket.send_json({"type": "error", "message": " ".join(errors)})
+                await websocket.close(code=4500)
+                return
+        else:
+            await set_sync_success(datetime.now(timezone.utc))
         meta = await get_sync_meta()
         total = await count_listings()
         kw_fetch: dict = {}
@@ -583,8 +538,8 @@ async def scrape_stream_ws(websocket: WebSocket):
         else:
             items = await fetch_all_listings(search_url=norm_search_url(url), **kw_fetch)
         eff_hours = _effective_max_age_hours(max_age_req)
-        hints = scrape_hints(url, pw_saved, eff_hours)
-        if olx_u and cap_ox > 0 and olx_saved == 0:
+        hints = errors or scrape_hints(url, pw_saved, eff_hours)
+        if not errors and olx_u and cap_ox > 0 and olx_saved == 0:
             hints.append(
                 "Secondary marketplace returned no listings this run — verify the URL in a browser or check server logs.",
             )

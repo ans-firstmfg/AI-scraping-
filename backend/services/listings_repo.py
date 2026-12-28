@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import func, or_, select
 
@@ -19,11 +20,26 @@ def norm_listing_url(url: str | None) -> str:
 
 def _listing_has_internal_detail(row: PakwheelsListing) -> bool:
     """Enough cached text/HTML to show on-site detail instead of sending users away first."""
+    if row.source == "wheelwise":
+        return True
     if row.detail_fetched_at is not None:
         return True
     if (row.detail_html_snippet or "").strip():
         return True
     return len((row.description or "").strip()) >= 50
+
+
+def is_marketplace_url(url: str, source: str) -> bool:
+    """Check the actual host and search path, including AI-generated URLs."""
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme != "https" or parsed.username or parsed.password or parsed.port not in (None, 443):
+            return False
+    except ValueError:
+        return False
+    if source == "pakwheels":
+        return parsed.hostname in {"www.pakwheels.com", "pakwheels.com"} and parsed.path.startswith("/used-cars/")
+    return parsed.hostname in {"www.olx.com.pk", "olx.com.pk"} and "cars_c84" in parsed.path.split("/")
 
 
 def norm_search_url(url: str | None) -> str:
@@ -78,6 +94,7 @@ def _row_to_dict(row: PakwheelsListing) -> dict[str, Any]:
         "created_at": row.created_at,
         "updated_at": row.updated_at,
         "image_url": row.image_url,
+        "contact_phone": row.contact_phone,
         "spam_score": row.spam_score,
         "is_spam": row.is_spam,
         "spam_reason": row.spam_reason,

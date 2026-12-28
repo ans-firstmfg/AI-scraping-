@@ -78,7 +78,7 @@
     showStatus("AI is analyzing your photos. This may take up to 30 seconds…", false);
 
     try {
-      const r = await fetch("/api/sell/analyze-photos", { method: "POST", body: fd });
+      const r = await fetch("/api/sell/analyze-photos", { method: "POST", headers: WheelWiseAuth.authHeaders(), body: fd });
       const data = await r.json();
       if (!r.ok) {
         const detail = data.detail || r.statusText;

@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database_models import RentalBooking, RentalListing, User
+from database_models import ACCOUNT_TYPE_RENTAL, RentalBooking, RentalListing, User
 from routes.auth.deps import get_current_user, get_db_session
 from services import rent_ai
 
@@ -85,7 +85,12 @@ async def create_booking(
     body: BookingRequest,
     session: AsyncSession = Depends(get_db_session),
 ):
-    if body.pickup_date >= body.return_date:
+    try:
+        pickup = date.fromisoformat(body.pickup_date)
+        end = date.fromisoformat(body.return_date)
+    except ValueError as exc:
+        raise HTTPException(400, detail="Invalid booking dates.") from exc
+    if pickup >= end:
         raise HTTPException(status_code=400, detail="Return date must be after pickup date")
     listing = await session.get(RentalListing, body.listing_id)
     if not listing or not listing.is_active:
@@ -170,6 +175,8 @@ async def create_my_listing(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db_session),
 ):
+    if ACCOUNT_TYPE_RENTAL not in user.account_type.split(","):
+        raise HTTPException(403, detail="A rental partner account is required.")
     now = datetime.now(timezone.utc)
     listing = RentalListing(
         owner_id=user.id,
@@ -194,7 +201,11 @@ async def update_my_listing(
     listing = await session.get(RentalListing, listing_id)
     if not listing or listing.owner_id != user.id:
         raise HTTPException(status_code=404, detail="Listing not found")
-    for field, value in body.model_dump(exclude_unset=True).items():
+    changes = body.model_dump(exclude_unset=True)
+    for field in ("title", "model", "car_type", "city", "price_per_day", "driver_included", "fuel_policy", "description", "is_active"):
+        if field in changes and changes[field] is None:
+            raise HTTPException(422, detail=f"{field} cannot be empty.")
+    for field, value in changes.items():
         setattr(listing, field, value)
     listing.updated_at = datetime.now(timezone.utc)
     await session.commit()
@@ -211,7 +222,13 @@ async def delete_my_listing(
     listing = await session.get(RentalListing, listing_id)
     if not listing or listing.owner_id != user.id:
         raise HTTPException(status_code=404, detail="Listing not found")
-    await session.delete(listing)
+    # Preserve booking history and the required listing foreign key.
+    has_booking = await session.scalar(select(RentalBooking.id).where(RentalBooking.listing_id == listing_id).limit(1))
+    if has_booking:
+        listing.is_active = False
+        listing.updated_at = datetime.now(timezone.utc)
+    else:
+        await session.delete(listing)
     await session.commit()
 
 
@@ -292,7 +309,12 @@ async def generate_description(
 
 @router.post("/nl-search")
 async def nl_search(body: NLSearchBody):
-    return await rent_ai.parse_nl_search(body.query)
+    try:
+        return await rent_ai.parse_nl_search(body.query)
+    except RuntimeError as exc:
+        raise HTTPException(503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, detail="Could not interpret the rental filters.") from exc
 
 
 @router.get("/demand-forecast")

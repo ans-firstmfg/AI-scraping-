@@ -1,36 +1,17 @@
-"""Vision analysis service for car photo analysis using NVIDIA NIM VLMs."""
+"""Vehicle photo analysis with Cloudflare Workers AI."""
 
 from __future__ import annotations
 
 import base64
 import json
 import logging
-import os
 from io import BytesIO
 from typing import Any, Dict, List, Optional, Tuple
 
 from PIL import Image
-from openai import AsyncOpenAI
-
-from services import settings_repo
+from services.llm_router import VISION_MODEL, complete
 
 _log = logging.getLogger(__name__)
-
-
-async def get_vision_client() -> AsyncOpenAI:
-    """Get configured OpenAI-compatible client for NVIDIA NIM vision models."""
-    key = await settings_repo.get_decrypted_key("nvidia") or os.environ.get("NVIDIA_NIM_API_KEY", "").strip()
-    if not key:
-        raise ValueError("NVIDIA key missing (settings or NVIDIA_NIM_API_KEY)")
-
-    base = "https://integrate.api.nvidia.com/v1"
-    return AsyncOpenAI(base_url=base, api_key=key)
-
-
-async def get_vision_model() -> str:
-    """Get the configured vision model from settings."""
-    model = await settings_repo.get_setting("llm.vision_model", "meta/llama-4-maverick-17b-128e-instruct")
-    return str(model)
 
 
 def encode_image_to_base64(image: Image.Image, max_size: Tuple[int, int] = (1024, 1024), quality: int = 85) -> str:
@@ -59,7 +40,7 @@ async def analyze_car_photos(
     max_images: int = 4
 ) -> Dict[str, Any]:
     """
-    Analyze car photos to extract vehicle metadata using NVIDIA NIM vision model.
+    Analyze car photos to extract vehicle metadata using Workers AI.
 
     Args:
         images: List of PIL Images of the car
@@ -74,10 +55,6 @@ async def analyze_car_photos(
 
     # Limit number of images for efficiency
     images_to_process = images[:max_images]
-
-    # Get client and model
-    client = await get_vision_client()
-    model = await get_vision_model()
 
     # Prepare images as base64
     image_contents = []
@@ -111,7 +88,7 @@ async def analyze_car_photos(
         "- color_exterior: Exterior color\n"
         "- transmission_guess: Automatic or Manual (based on visual cues)\n"
         "- fuel_guess: Petrol, Diesel, Hybrid, Electric, CNG\n"
-        "- mileage_km: Estimated mileage in kilometers (number or null if unclear)\n"
+        "- mileage_km: Odometer reading in kilometers, null unless visible or provided\n"
         "- condition_summary: Brief condition assessment (excellent, good, fair, poor)\n"
         "- confidence: Object with confidence scores (0-1) for each field\n"
         "- missing_info: List of fields that couldn't be determined\n"
@@ -139,46 +116,16 @@ async def analyze_car_photos(
         }
     ]
 
+    content = await complete(messages, model=VISION_MODEL, temperature=0.1, max_tokens=4096)
     try:
-        # Call the vision model
-        timeout = float(os.environ.get("NIM_VISION_TIMEOUT_SEC", "30"))
-        response = await client.chat.completions.create(
-            model=model,
-            messages=messages,
-            temperature=0.1,  # Low temperature for consistent JSON output
-            max_tokens=2048,
-            timeout=timeout
-        )
-
-        content = (response.choices[0].message.content or "").strip()
-        if not content:
-            raise ValueError("Empty response from vision model")
-
-        # Try to parse JSON response
-        # Handle potential markdown code fences
-        if content.startswith("```json"):
-            content = content.split("```json")[1]
-        if content.endswith("```"):
-            content = content.rsplit("```", 1)[0]
-        content = content.strip()
-
-        # Parse JSON
+        if content.startswith("```"):
+            content = content.partition("\n")[2].rsplit("```", 1)[0].strip()
         result = json.loads(content)
-
-        # Validate and normalize result
-        normalized_result = _normalize_vision_result(result)
-
-        _log.info(f"Vision analysis completed successfully using {model}")
-        return normalized_result
-
-    except json.JSONDecodeError as e:
-        _log.error(f"Failed to parse JSON from vision model: {e}")
-        _log.error(f"Raw response: {content}")
-        # Return a structured fallback response
-        return _create_fallback_response(str(e))
-    except Exception as e:
-        _log.error(f"Vision analysis failed: {e}")
-        raise
+        if not isinstance(result, dict):
+            raise ValueError("Expected a vehicle object")
+        return _normalize_vision_result(result)
+    except ValueError as exc:
+        raise RuntimeError("Cloudflare returned invalid vehicle details.") from exc
 
 
 def _normalize_vision_result(result: Dict[str, Any]) -> Dict[str, Any]:
@@ -248,27 +195,6 @@ def _normalize_vision_result(result: Dict[str, Any]) -> Dict[str, Any]:
                 normalized["confidence"]["mileage_km"] = 0.0
 
     return normalized
-
-
-def _create_fallback_response(error_msg: str) -> Dict[str, Any]:
-    """Create a fallback response when vision analysis fails."""
-    return {
-        "make": None,
-        "model": None,
-        "variant": None,
-        "model_year": None,
-        "body_type": None,
-        "color_exterior": None,
-        "transmission_guess": None,
-        "fuel_guess": None,
-        "mileage_km": None,
-        "condition_summary": None,
-        "confidence": {},
-        "missing_info": [f"vision_analysis_failed: {error_msg}"],
-        "suggested_title": "",
-        "suggested_description": "",
-        "_error": True
-    }
 
 
 # Convenience function for single image analysis
