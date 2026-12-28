@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 export default function Settings() {
   const { token, authHeaders, fetchMe } = useAuth();
   const navigate = useNavigate();
-  const [provider, setProvider] = useState("nvidia");
+  const [ai, setAi] = useState(null);
   const [maxPages, setMaxPages] = useState("");
   const [maxListings, setMaxListings] = useState("");
   const [maxAge, setMaxAge] = useState("");
@@ -20,35 +20,40 @@ export default function Settings() {
 
   useEffect(() => {
     if (!token) return;
-    fetch("/api/settings/", { headers: authHeaders() })
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.llm_provider) setProvider(data.llm_provider);
-        if (data.max_scrape_pages) setMaxPages(data.max_scrape_pages);
-        if (data.max_listings_per_scrape) setMaxListings(data.max_listings_per_scrape);
-        if (data.max_listing_age_hours) setMaxAge(data.max_listing_age_hours);
+    fetch("/api/settings", { headers: authHeaders() })
+      .then((r) => {
+        if (!r.ok) throw new Error("Unable to load settings.");
+        return r.json();
       })
-      .catch(() => {})
+      .then(({ settings, ai_configured }) => {
+        setAi({ text: settings["llm.default_model"], vision: settings["llm.vision_model"], configured: ai_configured });
+        setMaxPages(settings["scrape.max_pages"]);
+        setMaxListings(settings["scrape.max_listings"]);
+        setMaxAge(settings["scrape.max_age_hours"]);
+      })
+      .catch((err) => setStatus(err.message))
       .finally(() => setLoading(false));
   }, [token]);
 
   async function save() {
-    setStatus("");
-    const body = {
-      llm_provider: provider,
-      max_scrape_pages: maxPages ? Number(maxPages) : undefined,
-      max_listings_per_scrape: maxListings ? Number(maxListings) : undefined,
-      max_listing_age_hours: maxAge ? Number(maxAge) : undefined,
+    setStatus("Saving…");
+    const limits = {
+      "scrape.max_pages": Number(maxPages),
+      "scrape.max_listings": Number(maxListings),
+      "scrape.max_age_hours": Number(maxAge),
     };
     try {
-      const r = await fetch("/api/settings/", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify(body),
-      });
-      setStatus(r.ok ? "Saved!" : "Save failed.");
-    } catch {
-      setStatus("Save failed.");
+      for (const [key, value] of Object.entries(limits)) {
+        const r = await fetch("/api/settings/kv", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders() },
+          body: JSON.stringify({ key, value }),
+        });
+        if (!r.ok) throw new Error((await r.json()).detail || "Save failed.");
+      }
+      setStatus("Saved.");
+    } catch (err) {
+      setStatus(err.message);
     }
   }
 
@@ -61,29 +66,18 @@ export default function Settings() {
         Configuration
       </p>
       <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Settings</h1>
-      <p className="mt-2 text-sm text-slate-600 dark:text-zinc-400">
-        Values below are stored in your SQLite settings table. They override defaults when the app reads them; some environment variables still apply directly to scrapers (see{" "}
-        <code className="rounded bg-slate-200 px-1 dark:bg-zinc-800">backend/.env.example</code>).
-      </p>
-      <p className="mt-3 text-sm text-slate-600 dark:text-zinc-400">
-        Search URL patterns for the LLM are maintained in <code className="rounded bg-slate-200 px-1 dark:bg-zinc-800">docs/*.md</code>. Optional additions:{" "}
-        <code className="rounded bg-slate-200 px-1 dark:bg-zinc-800">docs/pakwheels_patterns_user.md</code>,{" "}
-        <code className="rounded bg-slate-200 px-1 dark:bg-zinc-800">docs/olx_patterns_user.md</code>.
-      </p>
-
       {loading ? (
         <div className="mt-8 h-48 animate-pulse rounded-xl bg-slate-200 dark:bg-zinc-800"></div>
       ) : (
         <div className="mt-8 space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-800">
-          <label className="block text-sm">
-            <span className="font-medium text-slate-800 dark:text-zinc-200">Default LLM provider</span>
-            <select value={provider} onChange={(e) => setProvider(e.target.value)} className={inputCls}>
-              <option value="nvidia">NVIDIA NIM</option>
-              <option value="openai">OpenAI</option>
-              <option value="anthropic">Anthropic</option>
-              <option value="local">Local (Ollama-compatible)</option>
-            </select>
-          </label>
+          {ai && <div className="space-y-1 break-words text-sm">
+            <h2 className="font-semibold">Cloudflare Workers AI</h2>
+            <p>{ai.configured ? "Credentials configured" : "Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to backend/.env and restart the API."}</p>
+            <p>Search, chat and rental tools</p>
+            <code>{ai.text}</code>
+            <p>Vehicle photos</p>
+            <code>{ai.vision}</code>
+          </div>}
           <label className="block text-sm">
             <span className="font-medium text-slate-800 dark:text-zinc-200">Max scrape pages (per marketplace run)</span>
             <input type="number" min="1" max="50" value={maxPages} onChange={(e) => setMaxPages(e.target.value)} className={inputCls} />
@@ -97,7 +91,7 @@ export default function Settings() {
             <input type="number" min="1" max="8760" value={maxAge} onChange={(e) => setMaxAge(e.target.value)} className={inputCls} />
           </label>
           <button
-            type="button" onClick={save}
+            type="button" disabled={!ai} onClick={save}
             className="w-full rounded-xl bg-gradient-to-br from-violet-500 to-violet-700 py-3 text-sm font-semibold text-white shadow hover:from-violet-400 hover:to-violet-600 active:scale-[0.99]"
           >
             Save settings
@@ -106,10 +100,6 @@ export default function Settings() {
         </div>
       )}
 
-      <p className="mt-6 text-xs text-slate-500 dark:text-zinc-500">
-        Provider API keys are configured through the API (<code className="rounded bg-slate-200 px-1 dark:bg-zinc-800">/api/settings/credentials</code>) or your deployment; they are encrypted when{" "}
-        <code className="rounded bg-slate-200 px-1 dark:bg-zinc-800">APP_SECRET_KEY</code> is set.
-      </p>
     </main>
     </div>
   );

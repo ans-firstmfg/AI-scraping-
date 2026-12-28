@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { formatPrice } from "../utils/format";
+import { formatPrice, hasType } from "../utils/format";
 import AnimatedTextCycle from "../components/AnimatedTextCycle";
 
 const CAR_TYPES = ["sedan", "suv", "hatchback", "van", "pickup"];
@@ -32,13 +32,13 @@ export default function RentDashboard() {
     fetchMe().then((u) => {
       if (!u) { navigate("/login?next=/rent-dashboard"); return; }
       setUser(u);
-      if (u.account_type === "rental_partner") loadListings();
+      if (hasType(u, "rental_partner")) loadListings();
     });
   }, []);
 
   async function loadListings() {
     const r = await fetch("/api/rent/my-listings", { headers: authHeaders() });
-    if (r.ok) setListings(await r.json());
+    if (r.ok) setListings((await r.json()).filter((car) => car.is_active));
   }
 
   async function loadBookings() {
@@ -52,7 +52,7 @@ export default function RentDashboard() {
 
   async function loadInsights() {
     setInsightsLoading(true);
-    const r = await fetch("/api/rent/insights", { headers: authHeaders() });
+    const r = await fetch("/api/rent/demand-forecast", { headers: authHeaders() });
     if (r.ok) setInsights(await r.json());
     setInsightsLoading(false);
   }
@@ -66,18 +66,21 @@ export default function RentDashboard() {
   function openAdd() { setEditId(null); setForm(EMPTY_FORM); setFormError(""); setModal(true); }
   function openEdit(car) {
     setEditId(car.id);
-    setForm({ title: car.title || "", make: car.make || "", model: car.model || "", year: car.model_year || "", car_type: car.car_type || "", city: car.city || "", pickup_area: car.pickup_area || "", price: car.price_per_day || "", deposit: car.security_deposit || "", fuel_policy: car.fuel_policy || "renter_pays", phone: car.contact_phone || "", driver: !!car.driver_included, image_url: car.image_url || "", description: car.description || "" });
+    setForm({ title: car.title || "", make: car.make || "", model: car.model || "", year: car.model_year || "", car_type: car.car_type || "", city: car.city || "", pickup_area: car.pickup_area || "", price: car.price_per_day || "", deposit: car.deposit_amount || "", fuel_policy: car.fuel_policy || "renter_pays", phone: car.contact_phone || "", driver: !!car.driver_included, image_url: car.image_url || "", description: car.description || "" });
     setFormError(""); setModal(true);
   }
 
   async function deleteListing(id) {
     if (!confirm("Delete this listing?")) return;
-    await fetch("/api/rent/listings/" + id, { method: "DELETE", headers: authHeaders() });
+    const r = await fetch("/api/rent/my-listings/" + id, { method: "DELETE", headers: authHeaders() });
+    if (!r.ok) { setFormError("Unable to remove this listing."); return; }
     setListings((prev) => prev.filter((l) => l.id !== id));
   }
 
   async function updateBooking(id, status) {
-    await fetch("/api/rent/bookings/" + id, { method: "PATCH", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ status }) });
+    const r = await fetch("/api/rent/bookings/" + id + "/status", { method: "PATCH", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ status }) });
+    if (!r.ok) { setFormError("Unable to update the booking."); return; }
+    setInsights(null);
     loadBookings();
   }
 
@@ -86,23 +89,37 @@ export default function RentDashboard() {
     if (!files?.length) return;
     setScanLabel("Scanning…"); setScanStatus("Analyzing photos with AI…"); setPriceHint("");
     const fd = new FormData();
-    Array.from(files).forEach((f) => fd.append("images", f));
+    Array.from(files).forEach((f) => fd.append("files", f));
     try {
-      const r = await fetch("/api/sell/analyze", { method: "POST", headers: authHeaders(), body: fd });
+      const r = await fetch("/api/sell/analyze-photos", { method: "POST", headers: authHeaders(), body: fd });
       const data = await r.json();
       if (r.ok) {
-        setForm((prev) => ({ ...prev, make: data.make || prev.make, model: data.model || prev.model, year: data.model_year || prev.year, car_type: data.body_type?.toLowerCase() || prev.car_type, title: data.title || prev.title, description: data.description || prev.description, image_url: data.image_url || prev.image_url }));
+        setForm((prev) => ({ ...prev, make: data.make || prev.make, model: data.model || prev.model, year: data.model_year || prev.year, car_type: CAR_TYPES.includes(data.body_type?.toLowerCase()) ? data.body_type.toLowerCase() : prev.car_type, title: data.suggested_title || prev.title, description: data.suggested_description || prev.description, image_url: data._processing_info?.saved_images?.[0]?.[1] || prev.image_url }));
         setScanStatus("Done! Fields updated.");
-        if (data.suggested_price_hint) setPriceHint(data.suggested_price_hint);
-      } else { setScanStatus("Scan failed."); }
+
+      } else { setScanStatus(data.detail || "Scan failed."); }
     } catch { setScanStatus("Scan failed."); }
     finally { setScanLabel("Upload & Scan photos"); }
   }
 
+  useEffect(() => {
+    setPriceHint("");
+    if (!modal || !form.city || !form.car_type) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ city: form.city, car_type: form.car_type });
+    fetch("/api/rent/suggest-price?" + query, { signal: controller.signal })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.suggested != null) setPriceHint(formatPrice(data.suggested) + "/day");
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [modal, form.city, form.car_type]);
+
   async function submitForm(e) {
     e.preventDefault(); setFormError("");
-    const body = { title: form.title, make: form.make, model: form.model, model_year: form.year ? Number(form.year) : null, car_type: form.car_type, city: form.city, pickup_area: form.pickup_area, price_per_day: Number(form.price), security_deposit: form.deposit ? Number(form.deposit) : null, fuel_policy: form.fuel_policy, contact_phone: form.phone, driver_included: form.driver, image_url: form.image_url, description: form.description };
-    const url = editId ? "/api/rent/listings/" + editId : "/api/rent/listings";
+    const body = { title: form.title, make: form.make, model: form.model, model_year: form.year ? Number(form.year) : null, car_type: form.car_type, city: form.city, pickup_area: form.pickup_area, price_per_day: Number(form.price), deposit_amount: form.deposit ? Number(form.deposit) : null, fuel_policy: form.fuel_policy, contact_phone: form.phone, driver_included: form.driver, image_url: form.image_url, description: form.description };
+    const url = editId ? "/api/rent/my-listings/" + editId : "/api/rent/my-listings";
     const method = editId ? "PATCH" : "POST";
     const r = await fetch(url, { method, headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify(body) });
     const data = await r.json().catch(() => ({}));
@@ -120,7 +137,7 @@ export default function RentDashboard() {
 
   if (!user) return null;
 
-  if (user.account_type !== "rental_partner") {
+  if (!hasType(user, "rental_partner")) {
     return (
       <div className="mx-auto max-w-lg px-4 py-16">
         <div className="overflow-hidden rounded-2xl border border-sky-200/60 bg-white shadow-sm dark:border-sky-800/30 dark:bg-zinc-900">
@@ -175,6 +192,7 @@ export default function RentDashboard() {
       </div>
 
       {/* Listings panel */}
+      {!modal && formError && <p role="alert" className="text-center text-red-600">{formError}</p>}
       {tab === "listings" && (
         <main className="mx-auto max-w-7xl px-4 pb-16 pt-6 lg:px-6">
           <div className="mb-6 flex items-center justify-between">
@@ -257,10 +275,10 @@ export default function RentDashboard() {
                 <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">{insights.summary}</p>
                 <div className="mt-3 flex gap-4">
                   <div><p className="text-xs text-slate-500">Total bookings (90d)</p><p className="text-xl font-bold text-slate-900 dark:text-white">{insights.total_bookings ?? "—"}</p></div>
-                  <div><p className="text-xs text-slate-500">Confirmation rate</p><p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{insights.confirmation_rate ?? "—"}</p></div>
+                  <div><p className="text-xs text-slate-500">Confirmation rate</p><p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{insights.confirmed_rate + "%"}</p></div>
                 </div>
               </div>
-              {insights.tips?.map((tip, i) => (
+              {insights.insights?.map((tip, i) => (
                 <div key={i} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
                   <p className="text-sm text-slate-700 dark:text-zinc-300">{tip}</p>
                 </div>
@@ -314,7 +332,7 @@ export default function RentDashboard() {
                 <div><label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-zinc-400">Fuel Policy *</label><select required value={form.fuel_policy} onChange={e=>upd("fuel_policy",e.target.value)} className={inputCls}>{FUEL_POLICIES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></div>
                 <div><label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-zinc-400">Contact Phone</label><input type="text" placeholder="0300-0000000" value={form.phone} onChange={e=>upd("phone",e.target.value)} className={inputCls}/></div>
                 <div className="flex items-center gap-3 pt-2"><input id="f-driver" type="checkbox" checked={form.driver} onChange={e=>upd("driver",e.target.checked)} className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"/><label htmlFor="f-driver" className="text-sm font-medium text-slate-700 dark:text-zinc-300">Driver included</label></div>
-                <div className="sm:col-span-2"><label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-zinc-400">Image URL</label><input type="url" placeholder="https://..." value={form.image_url} onChange={e=>upd("image_url",e.target.value)} className={inputCls}/></div>
+                <div className="sm:col-span-2"><label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-zinc-400">Image URL</label><input type="text" placeholder="https://..." value={form.image_url} onChange={e=>upd("image_url",e.target.value)} className={inputCls}/></div>
                 <div className="sm:col-span-2"><label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-zinc-400">Description</label><textarea rows={3} placeholder="Describe the car, rules, availability..." value={form.description} onChange={e=>upd("description",e.target.value)} className={inputCls}/></div>
               </div>
               {formError && <div className="mt-3 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{formError}</div>}

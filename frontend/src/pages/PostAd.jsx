@@ -11,6 +11,7 @@ const FIELDS = [
   { id: "year", label: "Year", type: "number", min: 1980, max: 2030 },
   { id: "price", label: "Price (PKR)", type: "number", min: 0 },
   { id: "city", label: "City" },
+  { id: "phone", label: "Public contact phone", type: "tel" },
   { id: "body", label: "Body type" },
   { id: "color", label: "Color" },
   { id: "transmission", label: "Transmission" },
@@ -24,9 +25,9 @@ export default function PostAd() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const editId = params.get("edit");
-  const sessionId = params.get("session");
+  const hasDraft = params.get("draft") === "1";
 
-  const [form, setForm] = useState({ title: "", make: "", model: "", variant: "", year: "", price: "", city: "", body: "", color: "", transmission: "", fuel: "", mileage: "", condition: "", description: "", image_url: "" });
+  const [form, setForm] = useState({ title: "", make: "", model: "", variant: "", year: "", price: "", city: "", phone: "", body: "", color: "", transmission: "", fuel: "", mileage: "", condition: "", description: "", image_url: "" });
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
   const [isEdit, setIsEdit] = useState(false);
@@ -40,16 +41,21 @@ export default function PostAd() {
     if (editId) {
       setIsEdit(true);
       fetch("/api/user-ads/" + editId, { headers: authHeaders() })
-        .then((r) => r.json())
-        .then((data) => setForm({ title: data.title || "", make: data.make || "", model: data.model || "", variant: data.variant || "", year: data.model_year || "", price: data.price || "", city: data.city || "", body: data.body_type || "", color: data.color || "", transmission: data.transmission || "", fuel: data.fuel_type || "", mileage: data.mileage || "", condition: data.condition || "", description: data.description || "", image_url: data.image_url || "" }))
-        .catch(() => {});
-    } else if (sessionId) {
-      fetch("/api/sell/session/" + sessionId, { headers: authHeaders() })
-        .then((r) => r.json())
-        .then((data) => setForm((prev) => ({ ...prev, title: data.title || "", make: data.make || "", model: data.model || "", variant: data.variant || "", year: data.model_year || "", body: data.body_type || "", color: data.color || "", transmission: data.transmission || "", fuel: data.fuel_type || "", mileage: data.mileage || "", condition: data.condition || "", description: data.description || "", image_url: data.image_url || "" })))
-        .catch(() => {});
+        .then((r) => {
+          if (!r.ok) throw new Error("Unable to load this ad.");
+          return r.json();
+        })
+        .then(({ item }) => setForm((prev) => ({
+          ...prev, title: item.title, year: item.model_year ?? "", price: item.price ?? "",
+          city: item.city || "", phone: item.contact_phone || "", transmission: item.transmission || "", mileage: item.mileage ?? "",
+          description: item.description || "", image_url: item.image_url || "",
+        })))
+        .catch((err) => setStatus(err.message));
+    } else if (hasDraft) {
+      const draft = sessionStorage.getItem("wheelwise_sell_draft");
+      if (draft) setForm((prev) => ({ ...prev, ...JSON.parse(draft) }));
     }
-  }, [token, editId, sessionId]);
+  }, [token, editId, hasDraft]);
 
   function update(field, val) { setForm((f) => ({ ...f, [field]: val })); }
 
@@ -66,8 +72,9 @@ export default function PostAd() {
         model_year: form.year ? Number(form.year) : null,
         price: form.price ? Number(form.price) : null,
         city: form.city,
+        contact_phone: form.phone.trim() || null,
         body_type: form.body,
-        color: form.color,
+        color_exterior: form.color,
         transmission: form.transmission,
         fuel_type: form.fuel,
         mileage: form.mileage ? Number(form.mileage) : null,
@@ -75,8 +82,7 @@ export default function PostAd() {
         description: form.description,
         image_url: form.image_url,
       };
-      if (sessionId) body.session_id = sessionId;
-      const url = editId ? "/api/user-ads/" + editId : "/api/user-ads/";
+      const url = editId ? "/api/user-ads/" + editId : "/api/user-ads";
       const method = editId ? "PATCH" : "POST";
       const r = await fetch(url, {
         method,
@@ -85,7 +91,8 @@ export default function PostAd() {
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.detail || "Failed to publish");
-      setStatus("Published!");
+      if (hasDraft) sessionStorage.removeItem("wheelwise_sell_draft");
+      setStatus(isEdit ? "Updated!" : "Published!");
       setTimeout(() => navigate("/my-ads"), 1500);
     } catch (err) {
       setStatus(String(err.message || err));
@@ -113,12 +120,12 @@ export default function PostAd() {
           </span>
         </h1>
         <p className="mx-auto mt-3 max-w-xl text-base text-slate-600 dark:text-zinc-400">
-          {isEdit ? "Update the details and save." : "Check what AI detected, add price and city, edit anything, then publish when you are ready."}
+          {isEdit ? "Update the details and save." : "Review your listing, add the price and city, then publish when you are ready."}
         </p>
       </section>
 
       <main className="mx-auto max-w-3xl px-4 pb-16 lg:px-6">
-        {!isEdit && sessionId && (
+        {!isEdit && hasDraft && (
           <div className="mb-6 flex gap-3 rounded-xl border border-violet-300/50 bg-violet-500/10 px-4 py-3 text-sm text-violet-900 dark:border-violet-600/40 dark:text-violet-200">
             <svg className="h-5 w-5 shrink-0 text-violet-600 dark:text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"/>
@@ -136,8 +143,9 @@ export default function PostAd() {
           <div className="grid gap-4 sm:grid-cols-2">
             {FIELDS.map((f) => (
               <div key={f.id} className={f.span === 2 ? "sm:col-span-2" : ""}>
-                <label className={`text-sm font-medium${f.required ? "" : " text-slate-700 dark:text-zinc-300"}`}>{f.label}{f.required ? " *" : ""}</label>
+                <label htmlFor={f.id} className={`text-sm font-medium${f.required ? "" : " text-slate-700 dark:text-zinc-300"}`}>{f.label}{f.required ? " *" : ""}</label>
                 <input
+                  id={f.id}
                   type={f.type || "text"}
                   min={f.min}
                   max={f.max}

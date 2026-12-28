@@ -51,7 +51,7 @@ export default function ShowroomDashboard() {
     try {
       const [p, l] = await Promise.all([
         fetch("/api/showroom/my", { headers: authHeaders() }).then((r) => r.ok ? r.json() : null),
-        fetch("/api/user-ads/my", { headers: authHeaders() }).then((r) => r.ok ? r.json() : { items: [] }),
+        fetch("/api/user-ads", { headers: authHeaders() }).then((r) => r.ok ? r.json() : { items: [] }),
       ]);
       setProfile(p);
       setListings(l?.items || []);
@@ -174,7 +174,8 @@ export default function ShowroomDashboard() {
 
   async function handleDelete(id) {
     if (!window.confirm("Delete this listing?")) return;
-    await fetch(`/api/user-ads/${id}`, { method: "DELETE", headers: authHeaders() });
+    const r = await fetch("/api/user-ads/" + id, { method: "DELETE", headers: authHeaders() });
+    if (!r.ok) { setError("Unable to delete the ad."); return; }
     setListings((prev) => prev.filter((a) => a.id !== id));
   }
 
@@ -421,7 +422,7 @@ export default function ShowroomDashboard() {
               <div className="col-span-2 sm:col-span-3">
                 <label className="text-xs font-semibold text-slate-600 dark:text-zinc-400">Car Image</label>
                 <div className="mt-1 flex gap-2">
-                  <input type="url" value={form.image_url} onChange={(e) => set("image_url", e.target.value)}
+                  <input type="text" value={form.image_url} onChange={(e) => set("image_url", e.target.value)}
                     placeholder="https://… or upload below" className={`flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100`} />
                   <button type="button" onClick={() => imgRef.current?.click()}
                     disabled={uploadingImg}

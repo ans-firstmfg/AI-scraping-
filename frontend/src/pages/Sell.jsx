@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import AnimatedTextCycle from "../components/AnimatedTextCycle";
+import { hasType } from "../utils/format";
 
 export default function Sell() {
   const { token, authHeaders, fetchMe } = useAuth();
@@ -31,18 +32,31 @@ export default function Sell() {
     setStatus("Analyzing with AI…");
     try {
       const fd = new FormData();
-      images.forEach((img) => fd.append("images", img));
-      if (hint) fd.append("hint", hint);
-      const r = await fetch("/api/sell/analyze", {
+      images.forEach((img) => fd.append("files", img));
+      if (hint) fd.append("user_hint", hint);
+      const r = await fetch("/api/sell/analyze-photos", {
         method: "POST",
         headers: authHeaders(),
         body: fd,
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.detail || "Analysis failed");
-      const params = new URLSearchParams();
-      if (data.session_id) params.set("session", data.session_id);
-      navigate("/post-ad?" + params.toString());
+      sessionStorage.setItem("wheelwise_sell_draft", JSON.stringify({
+        title: data.suggested_title || "",
+        make: data.make || "",
+        model: data.model || "",
+        variant: data.variant || "",
+        year: data.model_year || "",
+        body: data.body_type || "",
+        color: data.color_exterior || "",
+        transmission: data.transmission_guess || "",
+        fuel: data.fuel_guess || "",
+        mileage: data.mileage_km ?? "",
+        condition: data.condition_summary || "",
+        description: data.suggested_description || "",
+        image_url: data._processing_info?.saved_images?.[0]?.[1] || "",
+      }));
+      navigate("/post-ad?draft=1");
     } catch (err) {
       setStatus(String(err.message || err));
     } finally {
@@ -51,6 +65,12 @@ export default function Sell() {
   }
 
   if (!user && token) return null;
+  if (user && !hasType(user, "seller") && !hasType(user, "showroom")) {
+    return <main className="mx-auto max-w-lg px-6 py-16 text-center">
+      <h1 className="text-xl font-semibold">Selling requires a seller or showroom account.</h1>
+      <Link to="/register?type=seller" className="mt-4 inline-block text-violet-600">Create a seller account</Link>
+    </main>;
+  }
 
   return (
     <div className="ww-page-hero min-h-[calc(100vh-4.25rem)]">
@@ -90,7 +110,7 @@ export default function Sell() {
               </p>
               <div className="mt-6 flex flex-wrap justify-center gap-3">
                 <Link to="/login?next=/sell" className="rounded-xl bg-gradient-to-br from-violet-500 to-violet-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-violet-400">Login</Link>
-                <Link to="/register?next=/sell" className="rounded-xl border border-slate-300 bg-white px-6 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">Create account</Link>
+                <Link to="/register?type=seller&next=/sell" className="rounded-xl border border-slate-300 bg-white px-6 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">Create account</Link>
               </div>
             </div>
             <div className="grid grid-cols-3 divide-x divide-slate-100 border-t border-slate-100 dark:divide-zinc-800 dark:border-zinc-800">
@@ -152,6 +172,9 @@ export default function Sell() {
             >
               {loading ? "Analyzing…" : "Analyze with AI"}
             </button>
+            <Link to="/post-ad" className="block text-center text-sm font-semibold text-violet-600 dark:text-violet-400">
+              Enter details manually
+            </Link>
             {status && <p className="text-center text-sm text-slate-600 dark:text-zinc-400">{status}</p>}
           </form>
         )}

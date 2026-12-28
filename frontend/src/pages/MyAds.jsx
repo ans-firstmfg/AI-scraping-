@@ -18,7 +18,7 @@ export default function MyAds() {
 
   useEffect(() => {
     if (!token) return;
-    fetch("/api/user-ads/", { headers: authHeaders() })
+    fetch("/api/user-ads", { headers: authHeaders() })
       .then((r) => r.json())
       .then((data) => setAds(Array.isArray(data) ? data : data.items || []))
       .catch(() => setError("Failed to load ads."));
@@ -26,7 +26,8 @@ export default function MyAds() {
 
   async function deleteAd(id) {
     if (!confirm("Delete this listing?")) return;
-    await fetch("/api/user-ads/" + id, { method: "DELETE", headers: authHeaders() });
+    const r = await fetch("/api/user-ads/" + id, { method: "DELETE", headers: authHeaders() });
+    if (!r.ok) { setError("Failed to delete the ad."); return; }
     setAds((prev) => prev.filter((a) => a.id !== id));
   }
 
@@ -79,8 +80,8 @@ export default function MyAds() {
                 )}
                 <div className="flex items-start justify-between gap-2">
                   <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">{ad.title}</h2>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[0.65rem] font-bold ${ad.status === "published" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" : "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"}`}>
-                    {ad.status || "draft"}
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[0.65rem] font-bold ${ad.status !== "draft" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" : "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"}`}>
+                    {ad.status || "published"}
                   </span>
                 </div>
                 <p className="text-base font-bold text-amber-600 dark:text-amber-400">{formatPrice(ad.price)}</p>

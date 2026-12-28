@@ -17,7 +17,7 @@ export default function ShowroomSetup() {
   const [loadingExisting, setLoadingExisting] = useState(true);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token) { navigate("/login?next=/showroom-setup"); return; }
     fetch("/api/showroom/my", { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => r.ok ? r.json() : null)
       .then((data) => {

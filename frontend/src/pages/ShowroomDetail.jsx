@@ -15,7 +15,7 @@ function ListingCard({ l }) {
           </div>
         </div>
       )}
-      <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 dark:text-zinc-100">{l.title}</h3>
+      <a href={"/api/listings/" + l.id + "/html"} className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 hover:underline dark:text-zinc-100">{l.title}</a>
       {l.price && <p className="text-base font-bold text-amber-600 dark:text-amber-400">{formatPrice(l.price)}</p>}
       <div className="flex flex-wrap gap-1.5">
         {l.city && <span className="rounded-md bg-sky-500/15 px-2 py-0.5 text-[0.72rem] text-sky-700 dark:text-sky-300">📍 {l.city}</span>}

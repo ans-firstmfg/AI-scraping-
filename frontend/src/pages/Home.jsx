@@ -194,8 +194,7 @@ export default function Home() {
   const aiSessionId = useRef(null);
 
   useEffect(() => {
-    const hasSaved = ls(LS_PW) || ls(LS_OLX);
-    if (hasSaved) loadCached();
+    loadCached();
   }, []);
 
   useEffect(() => {
@@ -220,9 +219,10 @@ export default function Home() {
       const data = await r.json();
       setItems(data.items || []);
       setLastMeta({ total_in_db: data.total_in_db || data.count || 0, filtered_by_search_url: !!data.filtered_by_search_url });
-      if (data.last_error) showError(data.last_error);
+      if (data.last_error && (pw || ox)) setHintMsg(data.last_error);
       setPage(1);
-    } catch {}
+      return data.items || [];
+    } catch { showError("Could not load listings."); return []; }
   }
 
   function runStreamingScrape(sessionId) {
@@ -260,7 +260,7 @@ export default function Home() {
         if (msg.type === "error") { finish(reject, new Error(msg.message || "Scrape failed")); ws.close(); }
       };
       ws.onerror = () => finish(reject, new Error("WebSocket connection failed"));
-      ws.onclose = (ev) => { if (!settled && ev.code !== 1000) finish(reject, new Error("Connection closed")); };
+      ws.onclose = (ev) => { if (!settled) finish(reject, new Error("Connection closed")); };
     });
   }
 
@@ -274,20 +274,31 @@ export default function Home() {
         body: JSON.stringify({ query: nlQuery.trim() }),
       });
       const plan = await planRes.json();
-      if (!planRes.ok) throw new Error(plan.detail || "Search planning failed");
+      if (!planRes.ok) {
+        if (planRes.status === 503) {
+          ls(LS_PW, ""); ls(LS_OLX, "");
+          setPlatformUrl(""); setOlxUrl("");
+          await loadCached();
+          setQuery(nlQuery.trim());
+          setHintMsg("Live search unavailable. Showing matching saved listings.");
+          return;
+        }
+        throw new Error(plan.detail || "Search planning failed");
+      }
+      setQuery("");
 
       const pw = plan.suggested_url || ""; const ox = plan.olx_url || "";
       setPlatformUrl(pw); setOlxUrl(ox); ls(LS_PW, pw); ls(LS_OLX, ox);
 
       if (plan.skip_scrape && (plan.cached_items || []).length) {
-        await loadCached();
-        if (items.length > 0) { showSuccess(`${items.length} listing${items.length !== 1 ? "s" : ""} found.`); setSearching(false); return; }
+        const cached = await loadCached();
+        if (cached.length > 0) { showSuccess(cached.length + " listings found."); return; }
       }
 
       const hasStale = plan.stale_cache && (plan.cached_items || []).length > 0;
       if (hasStale) {
-        await loadCached();
-        if (items.length > 0) setHintMsg("Showing saved results — fetching fresh listings in the background.");
+        const cached = await loadCached();
+        if (cached.length > 0) setHintMsg("Showing saved results — fetching fresh listings in the background.");
       }
 
       const sessRes = await fetch("/api/search/session", {
@@ -300,7 +311,7 @@ export default function Home() {
 
       if (!hasStale) { setItems([]); setScraping(true); }
       try { await runStreamingScrape(sess.session_id); }
-      finally { if (!hasStale) setScraping(false); if (hasStale) setHintMsg(""); }
+      finally { if (!hasStale) setScraping(false); }
 
     } catch (e) {
       showError(String(e.message || e));
@@ -338,6 +349,7 @@ export default function Home() {
     try {
       const payload = { messages: [...chatThread, { role: "user", content: text }] };
       if (platformUrl) payload.search_url = platformUrl;
+      if (olxUrl) payload.olx_search_url = olxUrl;
       const r = await fetch("/api/pakwheels/chat", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
       });
@@ -353,7 +365,7 @@ export default function Home() {
   const filtered = items.filter((c) => {
     if (!query) return true;
     const hay = [c.title, c.description, c.city, c.transmission, c.model_year, c.mileage, c.price, c.source].filter(Boolean).join(" ").toLowerCase();
-    return hay.includes(query.toLowerCase());
+    return query.toLowerCase().split(/\s+/).every((term) => hay.includes(term));
   }).sort((a, b) => (b.created_at || b.posted_time || "").localeCompare(a.created_at || a.posted_time || ""));
   const maxPage = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, maxPage);
@@ -616,6 +628,7 @@ export default function Home() {
         )}
 
         {/* Grid */}
+        {items.length > 0 && filtered.length === 0 && <p>No saved listings match your filters.</p>}
         {items.length > 0 && (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {pageSlice.map((car) => <ListingCard key={car.id || car.url} car={car} />)}
