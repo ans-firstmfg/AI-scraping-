@@ -22,6 +22,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/static/css/site.css" />
+    <link rel="stylesheet" href="/static/css/body-inspection.css" />
+    <script src="/static/js/body-inspection.js"></script>
   </head>
   <body class="min-h-full bg-slate-100 text-slate-900 antialiased dark:bg-zinc-900 dark:text-zinc-100" data-ww-layout>
 
@@ -70,6 +72,7 @@
             <label class="text-sm font-medium">Description</label>
             <textarea id="field-description" rows="5" class="mt-1 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm dark:border-zinc-700 dark:bg-zinc-800"></textarea>
           </div>
+          <body-inspection class="sm:col-span-2"></body-inspection>
           <div class="sm:col-span-2 pt-2">
             <button type="submit" id="btn-publish" class="w-full rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 px-6 py-3.5 text-sm font-semibold text-white shadow-md shadow-emerald-500/20 hover:from-emerald-400">
               Confirm &amp; publish

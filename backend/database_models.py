@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from typing import List, Optional
 
@@ -60,6 +60,7 @@ class PakwheelsListing(Base):
     posted_time: Mapped[str | None] = mapped_column(String(80), nullable=True)
     source: Mapped[str] = mapped_column(String(32), default="pakwheels")
     contact_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    inspection: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     source_search_url: Mapped[str] = mapped_column(String(2048), default="", index=True)
     search_origin: Mapped[str | None] = mapped_column(String(16), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

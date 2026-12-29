@@ -32,6 +32,7 @@ export default function Sell() {
     setStatus("Analyzing with AI…");
     try {
       const fd = new FormData();
+      fd.append("allow_manual", "true");
       images.forEach((img) => fd.append("files", img));
       if (hint) fd.append("user_hint", hint);
       const r = await fetch("/api/sell/analyze-photos", {
@@ -53,6 +54,9 @@ export default function Sell() {
         fuel: data.fuel_guess || "",
         mileage: data.mileage_km ?? "",
         condition: data.condition_summary || "",
+        inspection: data.inspection,
+        analysis_error: data._processing_info?.errors?.[0],
+        image_urls: data._processing_info?.saved_images?.map(([, url]) => url),
         description: data.suggested_description || "",
         image_url: data._processing_info?.saved_images?.[0]?.[1] || "",
       }));

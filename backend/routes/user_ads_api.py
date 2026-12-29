@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from database_models import ACCOUNT_TYPE_SELLER, ACCOUNT_TYPE_SHOWROOM, User
 from routes.auth.deps import get_current_user
 from services import user_ads_repo
+from services.body_inspection import Inspection
 from routes.sell_api import image_service
 
 router = APIRouter(prefix="/api/user-ads", tags=["user-ads"])
@@ -23,6 +24,7 @@ class UserAdBody(BaseModel):
     transmission: str | None = Field(None, max_length=64)
     mileage: int | None = Field(None, ge=0)
     description: str = Field("", max_length=8000)
+    inspection: Inspection | None = None
     image_url: str | None = Field(None, max_length=2048)
     contact_phone: str | None = Field(None, max_length=32, pattern=r"^\+?[0-9 ()-]{7,31}$")
     make: str | None = Field(None, max_length=128)
@@ -42,6 +44,7 @@ class UserAdUpdateBody(BaseModel):
     transmission: str | None = Field(None, max_length=64)
     mileage: int | None = Field(None, ge=0)
     description: str | None = Field(None, max_length=8000)
+    inspection: Inspection | None = None
     image_url: str | None = Field(None, max_length=2048)
     contact_phone: str | None = Field(None, max_length=32, pattern=r"^\+?[0-9 ()-]{7,31}$")
 
@@ -76,6 +79,7 @@ def _body_to_listing_data(body: UserAdBody) -> dict[str, Any]:
         "mileage": body.mileage,
         "description": description,
         "image_url": body.image_url,
+        "inspection": body.inspection.model_dump() if body.inspection else None,
         "contact_phone": body.contact_phone,
     }
 

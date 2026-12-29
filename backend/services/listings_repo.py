@@ -95,6 +95,7 @@ def _row_to_dict(row: PakwheelsListing) -> dict[str, Any]:
         "updated_at": row.updated_at,
         "image_url": row.image_url,
         "contact_phone": row.contact_phone,
+        "inspection": row.inspection,
         "spam_score": row.spam_score,
         "is_spam": row.is_spam,
         "spam_reason": row.spam_reason,

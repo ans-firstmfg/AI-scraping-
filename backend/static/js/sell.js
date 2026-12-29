@@ -68,6 +68,7 @@
 
     const hint = document.getElementById("user-hint").value.trim();
     const fd = new FormData();
+    fd.append("allow_manual", "true");
     selectedFiles.forEach(function (f) {
       fd.append("files", f);
     });
@@ -102,6 +103,8 @@
         fuel_type: data.fuel_guess,
         mileage: data.mileage_km,
         condition: data.condition_summary,
+        inspection: data.inspection,
+        analysis_error: data._processing_info?.errors?.[0],
         title: data.suggested_title,
         description: data.suggested_description,
         image_url: primaryImage,
@@ -112,7 +115,7 @@
       };
 
       sessionStorage.setItem(LS_DRAFT, JSON.stringify(draft));
-      showStatus("Analysis complete! Review your details before publishing…", false);
+      showStatus(draft.analysis_error || "Analysis complete! Review your details before publishing…", false);
       setTimeout(goToReviewPage, 600);
     } catch (err) {
       showStatus(String(err.message || err), true);

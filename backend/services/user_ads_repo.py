@@ -42,6 +42,7 @@ async def create_user_ad(user: User, data: dict[str, Any]) -> dict[str, Any]:
             created_at=now,
             updated_at=now,
             image_url=data.get("image_url"),
+            inspection=data.get("inspection"),
             contact_phone=data.get("contact_phone"),
             user_id=user.id,
             enrichment_status="none",
@@ -90,7 +91,7 @@ async def update_user_ad(user_id: int, ad_id: int, data: dict[str, Any]) -> dict
 
         for field in (
             "title", "price", "city", "model_year",
-            "transmission", "mileage", "description", "image_url", "contact_phone",
+            "transmission", "mileage", "description", "image_url", "contact_phone", "inspection",
         ):
             if field in data:
                 setattr(row, field, data[field])

@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from routes.auth.deps import get_current_admin
 from services import listings_repo
+from services.body_inspection import PARTS, CONDITIONS
 from services.feedback_repo import add_feedback
 from services.search_sessions_repo import intent_hash_from_query
 
@@ -80,6 +81,23 @@ async def listing_html(listing_id: int):
         buy_link = f'<a class="buy" href="tel:{phone}">Call seller {phone}</a>'
     elif row["source"] != "wheelwise":
         buy_link = f'<a class="buy" href="{url}" target="_blank" rel="noopener noreferrer">View original listing</a>'
+    inspection = row.get("inspection") or {}
+    findings = inspection.get("parts", {})
+    comments = html.escape(inspection.get("comments", ""))
+    details = []
+    for key, label in PARTS.items():
+        part = findings.get(key, {})
+        condition = CONDITIONS.get(part.get("condition"), "Not visible")
+        note = html.escape(part.get("note", ""))
+        if condition != "Not visible" or note:
+            details.append(f"<li><strong>{label}</strong> · {condition} {note}</li>")
+    worksheet = ""
+    if details or comments:
+        worksheet = (
+            "<h2>Vehicle walk-around</h2><p>Seller-reviewed condition. "
+            "Unlisted parts were not assessed.</p>"
+            f"<ul>{''.join(details)}</ul><p>{comments}</p>"
+        )
     body_html = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>{title}</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem}} img{{max-width:100%;border-radius:8px}} .buy{{display:inline-block;margin:1rem 0;padding:0.6rem 1.2rem;background:#f59e0b;color:#1c1917;font-weight:600;border-radius:8px;text-decoration:none}}</style></head><body>
 <p><a href="/">← WheelWise PK</a></p>
@@ -87,6 +105,7 @@ async def listing_html(listing_id: int):
 {img_tag}
 <p><strong>{ps}</strong> · {html.escape(safe.get("city") or "")}</p>
 <p>{buy_link}</p>
+{worksheet}
 <h2>Insights</h2>
 <p><strong>Market:</strong> {mp or '—'}</p>
 <p><strong>Fuel:</strong> {fuel or '—'}</p>

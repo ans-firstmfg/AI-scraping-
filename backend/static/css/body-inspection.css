@@ -1,0 +1,115 @@
+body-inspection, body-inspection * { box-sizing: border-box; }
+body-inspection {
+  max-width: 100%;
+  display: block;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 1rem;
+  font-size: .875rem;
+  line-height: 1.45;
+  color: inherit;
+}
+body-inspection h3 { font-size: 1.1rem; font-weight: 700; }
+body-inspection p { margin: .3rem 0 1rem; opacity: .8; }
+.walk-key { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .8rem; }
+.walk-key span { border-radius: .4rem; background: #e2e8f0; padding: .2rem .5rem; color: #334155; font-size: .75rem; }
+.walk-key span:nth-child(2) { background: #bbf7d0; color: #14532d; }
+.walk-key span:nth-child(3) { background: #fef3c7; color: #78350f; }
+.walk-key span:nth-child(4) { background: #fecaca; color: #7f1d1d; }
+body-inspection figure button { font-weight: 600; text-decoration: underline; cursor: pointer; }
+.walk-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
+.walk-car {
+  display: grid;
+  grid-template-columns: 1fr 1.45fr 1fr;
+  grid-template-rows: 36px 46px 38px 38px 54px 54px 38px 38px 36px;
+  grid-template-areas:
+    "lh front rh"
+    "lf hood rf"
+    "lw hood rw"
+    "lm glass rm"
+    "ld roof rd"
+    "lb roof rb"
+    "lq rear rq"
+    "lt trunk rt"
+    "ll back rl";
+  gap: 3px;
+  padding: 6px;
+  background: #475569;
+  border-radius: 24% 24% 18% 18% / 9% 9% 8% 8%;
+  max-width: 330px;
+  width: 100%;
+  justify-self: center;
+}
+.walk-car button {
+  min-width: 0;
+  border: 0;
+  font: inherit;
+  font-size: .69rem;
+  line-height: 1.15;
+  padding: 2px;
+  color: #334155;
+  background: #e2e8f0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.walk-car [data-part="front_bumper"] { grid-area: front; }
+.walk-car [data-part="hood"] { grid-area: hood; }
+.walk-car [data-part="windshield"] { grid-area: glass; }
+.walk-car [data-part="roof"] { grid-area: roof; }
+.walk-car [data-part="rear_window"] { grid-area: rear; }
+.walk-car [data-part="trunk"] { grid-area: trunk; }
+.walk-car [data-part="rear_bumper"] { grid-area: back; }
+.walk-car [data-part="left_headlight"] { grid-area: lh; border-top-left-radius: 75%; }
+.walk-car [data-part="right_headlight"] { grid-area: rh; border-top-right-radius: 75%; }
+.walk-car [data-part="left_taillight"] { grid-area: ll; border-bottom-left-radius: 70%; }
+.walk-car [data-part="right_taillight"] { grid-area: rl; border-bottom-right-radius: 70%; }
+.walk-car [data-part="left_front_fender"] { grid-area: lf; }
+.walk-car [data-part="left_front_wheel"] { grid-area: lw; }
+.walk-car [data-part="left_mirror"] { grid-area: lm; }
+.walk-car [data-part="left_front_door"] { grid-area: ld; }
+.walk-car [data-part="left_rear_door"] { grid-area: lb; }
+.walk-car [data-part="left_rear_quarter"] { grid-area: lq; }
+.walk-car [data-part="left_rear_wheel"] { grid-area: lt; }
+.walk-car [data-part="right_front_fender"] { grid-area: rf; }
+.walk-car [data-part="right_front_wheel"] { grid-area: rw; }
+.walk-car [data-part="right_mirror"] { grid-area: rm; }
+.walk-car [data-part="right_front_door"] { grid-area: rd; }
+.walk-car [data-part="right_rear_door"] { grid-area: rb; }
+.walk-car [data-part="right_rear_quarter"] { grid-area: rq; }
+.walk-car [data-part="right_rear_wheel"] { grid-area: rt; }
+.walk-car [data-part$="_wheel"], .walk-car [data-part="windshield"], .walk-car [data-part="rear_window"] {
+  background: #bac7d7;
+}
+.walk-car [data-condition="clear"] { background: #bbf7d0; color: #14532d; }
+.walk-car [data-condition="unclear"] { background: #fef3c7; color: #78350f; }
+.walk-car button:not([data-condition="not_visible"]):not([data-condition="clear"]):not([data-condition="unclear"]) {
+  background: #fecaca;
+  color: #7f1d1d;
+}
+.walk-car button[data-condition="not_applicable"] { color: #475569; background: #cbd5e1; text-decoration: line-through; }
+.walk-car button[aria-pressed="true"] { outline: 3px solid #7c3aed; outline-offset: -3px; font-weight: 700; }
+body-inspection label { display: block; font-weight: 600; margin: .8rem 0; }
+body-inspection select, body-inspection textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: .25rem;
+  border: 1px solid #94a3b8;
+  border-radius: .6rem;
+  padding: .55rem;
+  font: inherit;
+  font-weight: 400;
+  background: transparent;
+  color: inherit;
+}
+.dark body-inspection select option { background: #27272a; }
+body-inspection figure { margin: 0; }
+body-inspection figure img { width: 100%; height: 125px; object-fit: contain; }
+body-inspection summary { cursor: pointer; font-weight: 600; }
+.walk-summary button { display: block; width: 100%; padding: .45rem 0; border-bottom: 1px solid #94a3b850; text-align: left; overflow-wrap: anywhere; }
+.walk-summary button:hover { text-decoration: underline; }
+@media (max-width: 650px) {
+  .walk-layout { grid-template-columns: 1fr; }
+  body-inspection { padding: .7rem; }
+}

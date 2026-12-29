@@ -18,6 +18,7 @@ export default function ShowroomDashboard() {
   const navigate = useNavigate();
   const fileRef = useRef(null);
   const imgRef  = useRef(null);
+  const worksheet = useRef(null);
 
   const [profile, setProfile] = useState(null);
   const [listings, setListings] = useState([]);
@@ -59,6 +60,12 @@ export default function ShowroomDashboard() {
     finally { setLoading(false); }
   }
 
+  useEffect(() => {
+    if (!worksheet.current) return;
+    worksheet.current.value = form.inspection;
+    worksheet.current.photos = form.image_urls;
+  }, [addStep, form.inspection, form.image_urls]);
+
   function set(field, val) { setForm((f) => ({ ...f, [field]: val })); }
 
   function handleFiles(files) {
@@ -98,6 +105,7 @@ export default function ShowroomDashboard() {
       city: ad.city || "", transmission: ad.transmission || "", fuel: ad.fuel_type || "",
       mileage: ad.mileage || "", condition: ad.condition || "",
       description: ad.description || "", image_url: ad.image_url || "",
+      inspection: ad.inspection,
     });
     setFormError("");
     setAddStep("form");
@@ -112,6 +120,7 @@ export default function ShowroomDashboard() {
     try {
       const fd = new FormData();
       photos.forEach((img) => fd.append("files", img));
+      fd.append("allow_manual", "true");
       if (hint.trim()) fd.append("user_hint", hint.trim());
       const r = await fetch("/api/sell/analyze-photos", { method: "POST", headers: authHeaders(), body: fd });
       const data = await r.json().catch(() => ({}));
@@ -129,6 +138,9 @@ export default function ShowroomDashboard() {
         fuel:         data.fuel_guess || "",
         mileage:      data.mileage_km || "",
         condition:    data.condition_summary || "",
+        inspection:   data.inspection,
+        image_urls:   data._processing_info?.saved_images?.map(([, url]) => url),
+        analysis_error: data._processing_info?.errors?.[0],
         description:  data.suggested_description || "",
         image_url:    imgUrl,
       });
@@ -144,6 +156,7 @@ export default function ShowroomDashboard() {
     setSaving(true); setFormError("");
     const body = {
       title:        form.title,
+      inspection:   worksheet.current.value,
       make:         form.make || undefined,
       model:        form.model || undefined,
       variant:      form.variant || undefined,
@@ -336,7 +349,7 @@ export default function ShowroomDashboard() {
                   {editId ? "Edit Listing" : "Review & Confirm Details"}
                 </h2>
                 {!editId && (
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">AI pre-filled the details — review, add price & city, then publish.</p>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">{form.analysis_error || "Review the details, add price and city, then publish."}</p>
                 )}
               </div>
               <div className="flex items-center gap-2">
@@ -446,6 +459,7 @@ export default function ShowroomDashboard() {
                   placeholder="Describe condition, features, history…" className={`${inputCls} resize-y`} />
               </div>
 
+              <body-inspection ref={worksheet} className="col-span-2 sm:col-span-3" />
               {formError && (
                 <div className="col-span-2 sm:col-span-3 rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">{formError}</div>
               )}

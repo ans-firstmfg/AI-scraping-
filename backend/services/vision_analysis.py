@@ -8,7 +8,8 @@ import logging
 from io import BytesIO
 from typing import Any, Dict, List, Optional, Tuple
 
-from PIL import Image
+from PIL import Image, ImageOps
+from services.body_inspection import CONDITIONS, PARTS, photo_inspection
 from services.llm_router import VISION_MODEL, complete
 
 _log = logging.getLogger(__name__)
@@ -16,6 +17,7 @@ _log = logging.getLogger(__name__)
 
 def encode_image_to_base64(image: Image.Image, max_size: Tuple[int, int] = (1024, 1024), quality: int = 85) -> str:
     """Encode PIL Image to base64 JPEG with optional resizing for efficiency."""
+    image = ImageOps.exif_transpose(image)
     # Resize if too large (maintaining aspect ratio)
     if image.size[0] > max_size[0] or image.size[1] > max_size[1]:
         image.thumbnail(max_size, Image.Resampling.LANCZOS)
@@ -66,7 +68,7 @@ async def analyze_car_photos(
                 "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"}
             })
         except Exception as e:
-            _log.warning(f"Failed to encode image: {e}")
+            raise ValueError("Unable to process a photo.") from e
             continue
 
     if not image_contents:
@@ -96,6 +98,20 @@ async def analyze_car_photos(
         "- suggested_description: Compelling description for listing\n"
     )
 
+    prompt_text += (
+        "\nInclude body_parts as an object with one entry for each key below. "
+        "Use vehicle left and right as seen from the driver facing forward. "
+        'Each entry must be {"condition": "dent", "photo": 2, "note": "Small dent near handle"}. '
+        "Photo is the 1-based index of the clearest supporting image. Use only observable evidence, "
+        "never infer damage or repairs from a hint. Use not_visible with null photo and empty note "
+        "for hidden parts or uncertain orientation. Use unclear for a partial or blurry view. "
+        "Use clear only for a sufficiently visible part with no visible damage. "
+        "Leave not_applicable for manual review. "
+        "Give the most significant issue and a short localized note for damage. "
+        f"Allowed conditions: {', '.join(CONDITIONS)}. Parts: {json.dumps(PARTS)}. "
+        "Include inspection_comments summarizing visible issues and missing angles in one sentence."
+    )
+
     if user_hint:
         prompt_text += f"\nUser hint: {user_hint}. Use this to improve accuracy where possible."
 
@@ -123,7 +139,14 @@ async def analyze_car_photos(
         result = json.loads(content)
         if not isinstance(result, dict):
             raise ValueError("Expected a vehicle object")
-        return _normalize_vision_result(result)
+        parts = result.pop("body_parts", None)
+        comments = result.pop("inspection_comments", "")
+        normalized = _normalize_vision_result(result)
+        inspection = photo_inspection(parts, len(image_contents))
+        if isinstance(comments, str) and any(part["photo"] for part in inspection["parts"].values()):
+            inspection["comments"] = comments.strip()[:1500]
+        normalized["inspection"] = inspection
+        return normalized
     except ValueError as exc:
         raise RuntimeError("Cloudflare returned invalid vehicle details.") from exc
 

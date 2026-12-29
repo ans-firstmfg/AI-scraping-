@@ -1,6 +1,7 @@
 (function () {
   "use strict";
 
+  const worksheet = document.querySelector("body-inspection");
   const LS_DRAFT = "wheelwise_sell_draft";
   const form = document.getElementById("post-ad-form");
   const statusEl = document.getElementById("post-status");
@@ -79,6 +80,7 @@
   function readPayloadFromForm() {
     return {
       title: document.getElementById("field-title").value.trim(),
+      inspection: worksheet.value,
       description: document.getElementById("field-description").value.trim(),
       price: parseInt(document.getElementById("field-price").value, 10) || null,
       city: document.getElementById("field-city").value.trim() || null,
@@ -98,6 +100,7 @@
   }
 
   function fillFormFromItem(item) {
+    worksheet.value = item.inspection;
     const parsed = parseDescriptionMeta(item.description || "");
     document.getElementById("field-title").value = item.title || "";
     document.getElementById("field-description").value = parsed.description;
@@ -179,6 +182,9 @@
       return;
     }
 
+    worksheet.value = draft.inspection;
+    worksheet.photos = draft.image_urls;
+    if (draft.analysis_error) document.querySelector("#ai-banner span").textContent = draft.analysis_error;
     document.getElementById("field-title").value = buildTitle(draft);
     document.getElementById("field-description").value = draft.description || "";
     if (draft.model_year) document.getElementById("field-year").value = draft.model_year;
@@ -232,6 +238,7 @@
       if (editAdId) {
         const patchBody = {
           title: raw.title,
+          inspection: raw.inspection,
           price: raw.price,
           city: raw.city,
           contact_phone: raw.contact_phone,

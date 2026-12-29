@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import AnimatedTextCycle from "../components/AnimatedTextCycle";
@@ -28,6 +28,7 @@ export default function PostAd() {
   const hasDraft = params.get("draft") === "1";
 
   const [form, setForm] = useState({ title: "", make: "", model: "", variant: "", year: "", price: "", city: "", phone: "", body: "", color: "", transmission: "", fuel: "", mileage: "", condition: "", description: "", image_url: "" });
+  const worksheet = useRef(null);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
   const [isEdit, setIsEdit] = useState(false);
@@ -48,6 +49,7 @@ export default function PostAd() {
         .then(({ item }) => setForm((prev) => ({
           ...prev, title: item.title, year: item.model_year ?? "", price: item.price ?? "",
           city: item.city || "", phone: item.contact_phone || "", transmission: item.transmission || "", mileage: item.mileage ?? "",
+          inspection: item.inspection,
           description: item.description || "", image_url: item.image_url || "",
         })))
         .catch((err) => setStatus(err.message));
@@ -56,6 +58,11 @@ export default function PostAd() {
       if (draft) setForm((prev) => ({ ...prev, ...JSON.parse(draft) }));
     }
   }, [token, editId, hasDraft]);
+
+  useEffect(() => {
+    worksheet.current.value = form.inspection;
+    worksheet.current.photos = form.image_urls;
+  }, [form.inspection, form.image_urls]);
 
   function update(field, val) { setForm((f) => ({ ...f, [field]: val })); }
 
@@ -66,6 +73,7 @@ export default function PostAd() {
     try {
       const body = {
         title: form.title,
+        inspection: worksheet.current.value,
         make: form.make,
         model: form.model,
         variant: form.variant,
@@ -130,7 +138,7 @@ export default function PostAd() {
             <svg className="h-5 w-5 shrink-0 text-violet-600 dark:text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"/>
             </svg>
-            <span>Fields were pre-filled from AI photo analysis. Edit anything before publishing.</span>
+            <span>{form.analysis_error || "Fields were pre-filled from AI photo analysis. Edit anything before publishing."}</span>
           </div>
         )}
 
@@ -160,6 +168,7 @@ export default function PostAd() {
               <label className="text-sm font-medium text-slate-700 dark:text-zinc-300">Description</label>
               <textarea rows={5} value={form.description} onChange={(e) => update("description", e.target.value)} className={inputCls + " py-3"} />
             </div>
+            <body-inspection className="sm:col-span-2" ref={worksheet} />
             <div className="sm:col-span-2 pt-2">
               <button type="submit" disabled={loading}
                 className="w-full rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 px-6 py-3.5 text-sm font-semibold text-white shadow-md shadow-emerald-500/20 hover:from-emerald-400 disabled:opacity-60">
