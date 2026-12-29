@@ -10,6 +10,67 @@ WheelWise PK is a full-stack web platform that scrapes, aggregates, and serves c
 
 ---
 
+## Run WheelWise on Windows
+
+Use PowerShell from the project root. Replace the path below if your checkout is elsewhere.
+
+```powershell
+cd C:\Users\ans\Documents\scraping\car-fetching
+```
+
+Both startup options use `backend/.env`. On a fresh checkout, create it from the example and set a private random `JWT_SECRET`. Set `ADMIN_EMAIL` to the email you plan to register with for admin access.
+
+```powershell
+if (!(Test-Path backend\.env)) {
+    Copy-Item backend\.env.example backend\.env
+}
+```
+
+### Local startup
+
+For a fresh setup, install uv and Node.js with npm, then run the following once from the project root. The existing Windows checkout already has the Python environment, Chromium, and frontend packages.
+
+```powershell
+uv python install 3.10
+uv sync --locked --python 3.10
+.\.venv\Scripts\python.exe -m playwright install --only-shell chromium
+npm.cmd --prefix frontend ci
+```
+
+**Window 1 — FastAPI** (from the project root)
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --reload --port 8000
+```
+
+Open the [HTML site](http://127.0.0.1:8000/) or check [API health](http://127.0.0.1:8000/health) for `{"status":"healthy","database":"sqlite"}`.
+
+**Window 2 — React** (in a second PowerShell window)
+
+```powershell
+cd C:\Users\ans\Documents\scraping\car-fetching\frontend
+node node_modules/vite/bin/vite.js --host 127.0.0.1 --strictPort
+```
+
+Open the [React site](http://127.0.0.1:5173/). Vite forwards API and WebSocket requests to port 8000. Press `Ctrl+C` in each window to stop the servers.
+
+### Docker startup
+
+Start Docker Desktop and check that `docker info` reports a Linux server. If Docker reports that virtualization is unavailable, check Windows Virtual Machine Platform and hardware virtualization before retrying. [Docker Desktop troubleshooting](https://docs.docker.com/desktop/troubleshoot-and-support/troubleshoot/topics/#docker-desktop-fails-due-to-virtualization-not-working)
+
+From the project root, with port 8000 free, run
+
+```powershell
+docker compose up -d --build
+docker compose ps
+```
+
+Compose serves the [HTML site](http://127.0.0.1:8000/) and [API](http://127.0.0.1:8000/docs) on port 8000. For React, run Window 2 above alongside Docker. Compose mounts `backend/data` for SQLite. Uploaded photos are stored inside the container, so back them up before removing it.
+
+Stop and remove the container with `docker compose down` from the project root.
+
+---
+
 ## The Problem It Solves
 
 Pakistan's used car market is fragmented. Buyers jump between OLX, PakWheels, and WhatsApp groups to compare prices. Listings are duplicated, inconsistent, and hard to filter. There is no single trusted source.
@@ -49,11 +110,11 @@ This problem was experienced firsthand — running a car business for 5 years an
 
 ## Cloudflare Workers AI
 
-Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `backend/.env` and restart FastAPI. Use a Workers AI token scoped to your account. The Settings page shows whether credentials are configured.
+AI search and photo autofill require `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `backend/.env`. Use a Workers AI token scoped to your account. After changing these values, restart FastAPI locally or run `docker compose up -d --force-recreate` to reload the container environment. The admin Settings page shows whether credentials are configured.
 
 - `@cf/meta/llama-3.3-70b-instruct-fp8-fast` handles search links, listing chat, rental filters, descriptions and demand insights. Optional spam scoring and listing enrichment use the same model.
 - `@cf/google/gemma-4-26b-a4b-it` analyzes vehicle photos for seller, showroom and rental forms.
-- Manual ads, saved listing filters, rental bookings and price statistics work without AI credentials.
+- Manual ads, the vehicle walk-around worksheet, saved listing filters, rental bookings and price statistics work without AI credentials.
 
 ## Project Structure
 
