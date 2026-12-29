@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+.vite/
+graphify-out/
+/backend/static/react/
+/backend/wheelwise.db

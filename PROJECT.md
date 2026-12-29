@@ -24,7 +24,7 @@ This problem was experienced firsthand — running a car business for 5 years an
 |---|---|
 | Backend | FastAPI (Python) |
 | Scrapers | PakWheels via Requests, OLX via Playwright, both parsed with BeautifulSoup |
-| Database | SQLite (`wheelwise.db`) |
+| Database | SQLite (`backend/data/car_listings.db`) |
 | Scheduler | APScheduler (background scrape + RSS jobs) |
 | AI / LLM | Cloudflare Workers AI, Llama 3.3 for text and Gemma 4 for photos |
 | Frontend | FastAPI HTML pages and a React/Vite app |
