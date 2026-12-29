@@ -62,13 +62,15 @@ car-fetching/
 ├── backend/
 │   ├── main.py              # FastAPI app entrypoint
 │   ├── routes/              # listings, rent, sell, search, admin, auth APIs
-│   ├── services/            # scrapers, AI, image, auth, spam services
+│   ├── services/            # AI, image, auth, spam services
+│   ├── scraper/             # PakWheels, OLX and URL normalization
+│   ├── docs/                # marketplace search patterns and extraction rules
+│   ├── scripts/             # database maintenance
 │   ├── jobs/                # scheduled scrape + RSS jobs
 │   ├── static/              # frontend HTML pages
 │   └── db.py                # database connection
-├── scraper/
-│   ├── olx.py               # OLX Playwright scraper
-│   └── pakwheels.py         # PakWheels scraper
+├── frontend/                # React and Vite
+├── scripts/                 # Docker deployment and VPS setup
 ├── Dockerfile
 └── docker-compose.yml
 ```

@@ -1,6 +1,6 @@
 # PakWheels search results page — extraction logic
 
-Use these selectors and fallbacks when reading **search results** HTML (not the listing detail page). The backend scraper (`scraper/pakwheels.py`) follows this structure.
+Use these selectors and fallbacks when reading **search results** HTML (not the listing detail page). The backend scraper (`backend/scraper/pakwheels.py`) follows this structure.
 
 ## Result list container
 

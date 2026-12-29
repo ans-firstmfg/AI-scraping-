@@ -21,9 +21,15 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
-import pakwheels as _pw
 from bs4 import BeautifulSoup
 from playwright.sync_api import Browser, sync_playwright
+
+if __package__:
+    from . import pakwheels as _pw
+    from .url_canonical import canonicalize_olx_search_url
+else:
+    import pakwheels as _pw
+    from url_canonical import canonicalize_olx_search_url
 
 logger = logging.getLogger(__name__)
 
@@ -316,12 +322,7 @@ def scrape_olx(
         raise ValueError("url is required")
     if "olx.com.pk" not in base_url.lower():
         raise ValueError("URL must be on olx.com.pk")
-    try:
-        from url_canonical import canonicalize_olx_search_url
-
-        base_url = canonicalize_olx_search_url(base_url)
-    except ImportError:
-        pass
+    base_url = canonicalize_olx_search_url(base_url)
 
     page_limit = _resolve_max_pages(max_pages)
     listing_limit = _resolve_max_listings(max_listings)

@@ -3,9 +3,9 @@ Normalize legacy / AI-hallucinated marketplace search URLs before scraping.
 
 PakWheels retired path-style URLs like ``/used-cars/honda/city/gujranwala/?price_to=…``
 (they 301 to the homepage with no listing cards). The supported shape is documented in
-``docs/pakwheels_patterns.md`` (``/used-cars/search/-/ct_…/mk_…/``).
+``backend/docs/pakwheels_patterns.md`` (``/used-cars/search/-/ct_…/mk_…/``).
 
-OLX requires city tokens from ``docs/olx_patterns.md`` (e.g. ``gujranwala_g4060662``),
+OLX requires city tokens from ``backend/docs/olx_patterns.md`` (e.g. ``gujranwala_g4060662``),
 not invented ``_g2003…`` regional ids or bare ``?price=`` query keys.
 """
 
@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 logger = logging.getLogger(__name__)
 
-# docs/olx_patterns.md — canonical location path segments
+# backend/docs/olx_patterns.md — canonical location path segments
 _OLX_LOCATION_TOKENS: dict[str, str] = {
     "karachi": "karachi_g4060669",
     "lahore": "lahore_g4060673",

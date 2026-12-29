@@ -9,7 +9,7 @@ from services.feedback_repo import feedback_digest_for_query
 from services.listings_repo import is_marketplace_url, norm_search_url
 from services.llm_router import chat_completion
 
-_DOCS_DIR = Path(__file__).resolve().parents[2] / "docs"
+_DOCS_DIR = Path(__file__).resolve().parents[1] / "docs"
 
 
 def _read_kb_doc(filename: str) -> str:
@@ -20,7 +20,7 @@ def _read_kb_doc(filename: str) -> str:
 
 
 def _read_optional_user_patterns(filename: str) -> str:
-    """Optional repo-local overrides: ``docs/pakwheels_patterns_user.md`` etc."""
+    """Optional repo-local overrides: ``backend/docs/pakwheels_patterns_user.md`` etc."""
     path = _DOCS_DIR / filename
     if not path.is_file():
         return ""
@@ -35,7 +35,7 @@ def build_pakwheels_expert_system_prompt() -> str:
     optional_block = ""
     if user_extra.strip():
         optional_block = (
-            "\n\n### Optional overrides (docs/pakwheels_patterns_user.md)\n\n"
+            "\n\n### Optional overrides (backend/docs/pakwheels_patterns_user.md)\n\n"
             + user_extra.strip()
             + "\n"
         )

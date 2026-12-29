@@ -2,7 +2,7 @@
 
 Usage (from repo):
 
-  cd car-fetching/backend && .venv/bin/python scripts/clear_all_listings.py
+  cd car-fetching/backend && ../.venv/bin/python scripts/clear_all_listings.py
 
 Uses the same ``SQLITE_DATABASE_URL`` / default path as the API.
 """

@@ -9,7 +9,7 @@ from services.feedback_repo import feedback_digest_for_query
 from services.listings_repo import is_marketplace_url, norm_search_url
 from services.llm_router import chat_completion
 
-_DOCS_DIR = Path(__file__).resolve().parents[2] / "docs"
+_DOCS_DIR = Path(__file__).resolve().parents[1] / "docs"
 
 
 def _read_kb_doc(filename: str) -> str:
@@ -33,7 +33,7 @@ def build_olx_expert_system_prompt() -> str:
     optional_block = ""
     if user_extra:
         optional_block = (
-            "\n\n### Optional overrides (docs/olx_patterns_user.md)\n\n"
+            "\n\n### Optional overrides (backend/docs/olx_patterns_user.md)\n\n"
             + user_extra
             + "\n"
         )

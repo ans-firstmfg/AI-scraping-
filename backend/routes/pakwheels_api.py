@@ -84,12 +84,12 @@ def scrape_hints(url: str, scraped_count: int, max_age_hours: int) -> list[str]:
     if "/used-cars/search/" not in u and "pakwheels.com" in u:
         hints.append(
             "PakWheels URL looks like a legacy path (not /used-cars/search/-/…). "
-            "Re-run search so AI rebuilds the URL, or paste a URL from docs/pakwheels_patterns.md."
+            "Re-run search so AI rebuilds the URL, or paste a URL from backend/docs/pakwheels_patterns.md."
         )
     if "g2003" in u and "olx.com.pk" in u:
         hints.append(
             "OLX URL uses an invalid regional id (_g2003…). "
-            "Use city tokens from docs/olx_patterns.md (e.g. gujranwala_g4060662)."
+            "Use city tokens from backend/docs/olx_patterns.md (e.g. gujranwala_g4060662)."
         )
     if scraped_count == 0:
         hints.append(

@@ -19,6 +19,11 @@ from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 import requests
 from bs4 import BeautifulSoup
 
+if __package__:
+    from .url_canonical import canonicalize_pakwheels_search_url
+else:
+    from url_canonical import canonicalize_pakwheels_search_url
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_HEADERS = {
@@ -273,8 +278,8 @@ def _ensure_default_sort(url: str) -> str:
     """
     Ensure a stable ``sortby`` when the URL omits it.
 
-    Default ``date_desc`` matches ``docs/pakwheels_patterns.md`` (freshest listings).
-    If the URL already sets ``sortby`` (e.g. from Ollama), leave it unchanged.
+    Default ``date_desc`` matches ``backend/docs/pakwheels_patterns.md`` (freshest listings).
+    If the URL already sets ``sortby`` (e.g. from a search prompt), leave it unchanged.
     """
     p = urlparse(url.strip())
     q = parse_qs(p.query)
@@ -283,7 +288,7 @@ def _ensure_default_sort(url: str) -> str:
     q["sortby"] = ["date_desc"]
     new_query = urlencode({k: v[0] for k, v in q.items()})
     out = urlunparse(p._replace(query=new_query))
-    logger.info("PakWheels: added sortby=date_desc to search URL (see docs/pakwheels_patterns.md)")
+    logger.info("PakWheels: added sortby=date_desc to search URL (see backend/docs/pakwheels_patterns.md)")
     return out
 
 
@@ -304,7 +309,7 @@ def _resolve_max_age_hours(explicit: int | None) -> int:
         return 48
 
 
-def _resolve_max_pages(explicit: int | None) -> int:
+def resolve_max_pages(explicit: int | None) -> int:
     """Cap search result pages (default 3). Env: PAKWHEELS_MAX_PAGES."""
     if explicit is not None:
         return max(1, min(int(explicit), 50))
@@ -351,15 +356,10 @@ def scrape_pakwheels(
     base_url = url.strip()
     if not base_url:
         raise ValueError("url is required (PakWheels used-car search URL)")
-    try:
-        from url_canonical import canonicalize_pakwheels_search_url
-
-        base_url = canonicalize_pakwheels_search_url(base_url)
-    except ImportError:
-        pass
+    base_url = canonicalize_pakwheels_search_url(base_url)
     fetch_url = _ensure_default_sort(base_url)
     hours = _resolve_max_age_hours(max_age_hours)
-    page_limit = _resolve_max_pages(max_pages)
+    page_limit = resolve_max_pages(max_pages)
     listing_limit = _resolve_max_listings(max_listings)
     sess = session or requests.Session()
     sess.headers.update(DEFAULT_HEADERS)
@@ -398,7 +398,7 @@ def scrape_pakwheels(
                 if final_url.rstrip("/") != page_url.rstrip("/"):
                     logger.warning(
                         "PakWheels redirected away from search URL (%s → %s). "
-                        "Use /used-cars/search/-/ct_…/mk_…/ form (see docs/pakwheels_patterns.md).",
+                        "Use /used-cars/search/-/ct_…/mk_…/ form (see backend/docs/pakwheels_patterns.md).",
                         page_url,
                         final_url,
                     )

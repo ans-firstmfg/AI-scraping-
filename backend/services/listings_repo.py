@@ -10,6 +10,7 @@ from sqlalchemy import func, or_, select
 
 from database_models import META_KEY_PAKWHEELS_SYNC, AppMeta, PakwheelsListing
 from db import get_async_session_factory
+from scraper import url_canonical
 
 
 def norm_listing_url(url: str | None) -> str:
@@ -51,29 +52,10 @@ def norm_search_url(url: str | None) -> str:
         u = "https://" + u
     low = u.lower()
     if "pakwheels.com" in low:
-        u = _url_canonical_module().canonicalize_pakwheels_search_url(u)
+        u = url_canonical.canonicalize_pakwheels_search_url(u)
     elif "olx.com.pk" in low:
-        u = _url_canonical_module().canonicalize_olx_search_url(u)
+        u = url_canonical.canonicalize_olx_search_url(u)
     return u
-
-
-_url_canonical: Any = None
-
-
-def _url_canonical_module():
-    global _url_canonical
-    if _url_canonical is not None:
-        return _url_canonical
-    import sys
-    from pathlib import Path
-
-    scraper_dir = Path(__file__).resolve().parents[2] / "scraper"
-    if str(scraper_dir) not in sys.path:
-        sys.path.insert(0, str(scraper_dir))
-    import url_canonical as uc  # noqa: PLC0415
-
-    _url_canonical = uc
-    return uc
 
 
 def _row_to_dict(row: PakwheelsListing) -> dict[str, Any]:
